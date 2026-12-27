@@ -14,6 +14,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.StateListDrawable
 import android.graphics.drawable.shapes.RectShape
+import androidx.core.content.res.ResourcesCompat
+import com.streamtv.browser.R
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -74,8 +76,15 @@ class ThemeManager(context: Context) {
         SAFARI("safari", "Safari", "https://www.google.com", "https://www.google.com/search?q=")
     }
 
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val executor = Executors.newSingleThreadExecutor()
+    private val dotoFont: Typeface? by lazy {
+        try { ResourcesCompat.getFont(appContext, R.font.doto_black) } catch (_: Exception) { null }
+    }
+    private val interFont: Typeface? by lazy {
+        try { ResourcesCompat.getFont(appContext, R.font.inter_semibold) } catch (_: Exception) { null }
+    }
 
     var currentTheme: UiTheme
         get() {
@@ -103,6 +112,8 @@ class ThemeManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.id).apply()
 
     fun typefaceFor(theme: UiTheme): Typeface = when {
+        theme == UiTheme.DOT_STYLE -> dotoFont ?: Typeface.MONOSPACE
+        theme == UiTheme.SOFT_DARK || theme == UiTheme.GLASS -> interFont ?: Typeface.SANS_SERIF
         theme.isMonospace -> Typeface.MONOSPACE
         theme.isSerif -> Typeface.SERIF
         else -> Typeface.SANS_SERIF
