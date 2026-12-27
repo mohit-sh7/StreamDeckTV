@@ -203,11 +203,94 @@
                                 android:textSize="13sp" />
                         </LinearLayout>
 
-                        <!-- Centered Brand & Search Hero (Apple/Glass TV Style) -->
+                        <!-- Multi-layout Body: Left Sidebar (One-hand/Terminal/Swiss/Dot clock) + Main Column -->
                         <LinearLayout
+                            android:id="@+id/homeSplitBody"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
+                            android:layout_marginTop="14dp"
+                            android:clipChildren="false"
+                            android:clipToPadding="false"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/homeLeftSidebar"
+                                android:layout_width="230dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="20dp"
+                                android:clipChildren="false"
+                                android:clipToPadding="false"
+                                android:orientation="vertical"
+                                android:visibility="gone">
+
+                                <!-- Dot style clock widget -->
+                                <LinearLayout
+                                    android:id="@+id/homeClockCard"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="14dp"
+                                    android:orientation="vertical"
+                                    android:padding="18dp"
+                                    android:visibility="gone">
+
+                                    <TextView
+                                        android:id="@+id/tvClockDate"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="StreamDeckTV"
+                                        android:textSize="13sp" />
+
+                                    <TextView
+                                        android:id="@+id/tvClockTime"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="8dp"
+                                        android:layout_marginBottom="10dp"
+                                        android:text="20:15"
+                                        android:textSize="44sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvClockStatus"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="● Ad blocking on"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/tvSidebarTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8dp"
+                                    android:text="Your sites"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <androidx.recyclerview.widget.RecyclerView
+                                    android:id="@+id/rvSidebarSites"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:clipChildren="false"
+                                    android:clipToPadding="false"
+                                    android:nestedScrollingEnabled="false"
+                                    android:padding="4dp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/homeMainColumn"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:clipChildren="false"
+                                android:clipToPadding="false"
+                                android:orientation="vertical">
+
+                        <!-- Centered/Aligned Brand & Search Hero -->
+                        <LinearLayout
+                            android:id="@+id/homeHeroBlock"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
                             android:gravity="center_horizontal"
                             android:orientation="vertical">
 
@@ -498,6 +581,8 @@
                             android:paddingTop="6dp"
                             android:paddingEnd="4dp"
                             android:paddingBottom="6dp" />
+                            </LinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </ScrollView>
             </FrameLayout>
@@ -789,6 +874,83 @@
             android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
+
+    <!-- Visual Design Picker Overlay (Miniature TV Screen Previews) -->
+    <FrameLayout
+        android:id="@+id/designPickerOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#E606080E"
+        android:clickable="true"
+        android:elevation="24dp"
+        android:focusable="true"
+        android:padding="28dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvDesignPickerTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Choose your look"
+                    android:textColor="#F5F5F7"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnDesignWallpaper"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/glass_pill_bg"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:text="Wallpaper"
+                    android:textColor="#F5F5F7"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnDesignClose"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:background="@drawable/glass_pill_bg"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:text="Close"
+                    android:textColor="#F5F5F7"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvDesignPreviews"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:padding="4dp" />
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- Apple-Style Interactive Onboarding Tour Overlay -->
     <FrameLayout

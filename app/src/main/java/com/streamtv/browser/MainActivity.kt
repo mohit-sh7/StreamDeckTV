@@ -53,11 +53,15 @@ import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.tv.TvChannelHelper
 import com.streamtv.browser.ui.CircleSiteAdapter
+import com.streamtv.browser.ui.DesignPreviewAdapter
 import com.streamtv.browser.ui.HeroCardAdapter
 import com.streamtv.browser.ui.InstalledAppAdapter
 import com.streamtv.browser.ui.SiteLogoHelper
 import com.streamtv.browser.ui.ThemeManager
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -417,6 +421,10 @@ class MainActivity : AppCompatActivity() {
             layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
             adapter = circleSiteAdapter
         }
+        binding.rvSidebarSites.apply {
+            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.VERTICAL, false)
+            adapter = circleSiteAdapter
+        }
 
         binding.navForYou.setOnClickListener {
             homeFilterStreaming = false
@@ -602,12 +610,83 @@ class MainActivity : AppCompatActivity() {
             pill.typeface = typeface
         }
         updateHomeFilterUi()
-        binding.btnHomeSearch.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
         binding.searchProviderGroup.background = themeManager.createSurfaceDrawable(theme, density)
         updateSearchEngineUi()
 
-        // Layout variation per design: Live tiles & Brutalist use a 3-column grid for Top Picks
-        val useGrid = theme == ThemeManager.UiTheme.LIVE_TILES || theme == ThemeManager.UiTheme.BRUTALIST
+        val isSidebarLayout = theme == ThemeManager.UiTheme.ONE_HAND_SOFT ||
+            theme == ThemeManager.UiTheme.TERMINAL ||
+            theme == ThemeManager.UiTheme.SWISS
+        val isDotStyle = theme == ThemeManager.UiTheme.DOT_STYLE
+        val isCinemaOrConsole = theme == ThemeManager.UiTheme.CINEMA_ROWS ||
+            theme == ThemeManager.UiTheme.CONSOLE
+        val useGrid = theme == ThemeManager.UiTheme.LIVE_TILES ||
+            theme == ThemeManager.UiTheme.BRUTALIST
+
+        // Left sidebar (One-hand soft / Terminal / Swiss) or Clock widget (Dot style)
+        if (isSidebarLayout) {
+            binding.homeLeftSidebar.visibility = View.VISIBLE
+            binding.homeClockCard.visibility = View.GONE
+            binding.tvSidebarTitle.visibility = View.VISIBLE
+            binding.tvSidebarTitle.setTextColor(textPrimary)
+            binding.tvSidebarTitle.typeface = typeface
+            binding.rvSidebarSites.visibility = View.VISIBLE
+            binding.tvSectionSites.visibility = View.GONE
+            binding.rvCircleSites.visibility = View.GONE
+        } else if (isDotStyle) {
+            binding.homeLeftSidebar.visibility = View.VISIBLE
+            binding.homeClockCard.visibility = View.VISIBLE
+            binding.homeClockCard.background = themeManager.createSurfaceDrawable(theme, density)
+            val now = Date()
+            binding.tvClockDate.text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now)
+            binding.tvClockDate.setTextColor(textSecondary)
+            binding.tvClockTime.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+            binding.tvClockTime.setTextColor(textPrimary)
+            binding.tvClockTime.typeface = android.graphics.Typeface.MONOSPACE
+            binding.tvClockStatus.text = if (adBlocker.isEnabled) "● Ad blocking on" else "○ Ad blocking off"
+            binding.tvClockStatus.setTextColor(Color.parseColor(theme.accentHex))
+            binding.tvSidebarTitle.visibility = View.GONE
+            binding.rvSidebarSites.visibility = View.GONE
+            binding.tvSectionSites.visibility = View.VISIBLE
+            binding.rvCircleSites.visibility = View.VISIBLE
+        } else {
+            binding.homeLeftSidebar.visibility = View.GONE
+            binding.tvSectionSites.visibility = View.VISIBLE
+            binding.rvCircleSites.visibility = View.VISIBLE
+        }
+
+        // Hero & Search alignment + sizing
+        val leftAlignHero = isSidebarLayout || isCinemaOrConsole
+        binding.homeHeroBlock.gravity = if (leftAlignHero) Gravity.START else Gravity.CENTER_HORIZONTAL
+        binding.tvHeroTitle.gravity = if (leftAlignHero) Gravity.START else Gravity.CENTER
+        binding.tvHeroTitle.text = if (isDotStyle) "WHAT DO YOU WANT TO WATCH?" else "What do you want to watch?"
+
+        val searchLp = binding.btnHomeSearch.layoutParams as LinearLayout.LayoutParams
+        searchLp.width = if (isSidebarLayout || isDotStyle || isCinemaOrConsole || useGrid) {
+            LinearLayout.LayoutParams.MATCH_PARENT
+        } else {
+            (640 * density).toInt()
+        }
+        binding.btnHomeSearch.layoutParams = searchLp
+
+        if (isDotStyle) {
+            binding.btnHomeSearch.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 30f * density
+                setColor(Color.WHITE)
+                setStroke((2.5f * density).toInt(), Color.parseColor(theme.accentHex))
+            }
+            binding.tvHomeSearchPrompt.setTextColor(Color.BLACK)
+        } else {
+            binding.btnHomeSearch.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
+            binding.tvHomeSearchPrompt.setTextColor(textSecondary)
+        }
+
+        // Grid vs Horizontal row for sites & top picks
+        binding.rvCircleSites.layoutManager = if (useGrid) {
+            GridLayoutManager(this, 3)
+        } else {
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        }
         binding.rvTopPicks.layoutManager = if (useGrid) {
             GridLayoutManager(this, 3)
         } else {
@@ -648,57 +727,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showThemeAndWallpaperDialog() {
-        val themes = ThemeManager.UiTheme.values()
         val activeTheme = themeManager.currentTheme
         val density = resources.displayMetrics.density
-        val adapter = object : ArrayAdapter<ThemeManager.UiTheme>(
-            this,
-            android.R.layout.simple_list_item_1,
-            themes
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                val item = themes[position]
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding((20 * density).toInt(), (14 * density).toInt(), (20 * density).toInt(), (14 * density).toInt())
-                }
-                val swatch = View(context).apply {
-                    val size = (22 * density).toInt()
-                    layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                        marginEnd = (14 * density).toInt()
-                    }
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(Color.parseColor(item.bgHex))
-                        setStroke((3 * density).toInt(), Color.parseColor(item.accentHex))
-                    }
-                }
-                val label = TextView(context).apply {
-                    val mark = if (item == activeTheme) "✓ " else ""
-                    text = "$mark${item.label}"
-                    textSize = 16f
-                    setTextColor(if (activeTheme.isLight) Color.BLACK else Color.WHITE)
-                    typeface = themeManager.typefaceFor(item)
-                }
-                row.addView(swatch)
-                row.addView(label)
-                return row
-            }
+        binding.designPickerOverlay.background = themeManager.createBackgroundDrawable(activeTheme, density)
+        binding.tvDesignPickerTitle.setTextColor(Color.parseColor(activeTheme.textPrimaryHex))
+        binding.tvDesignPickerTitle.typeface = themeManager.typefaceFor(activeTheme)
+
+        listOf(binding.btnDesignWallpaper, binding.btnDesignClose).forEach { btn ->
+            btn.background = themeManager.createInteractiveSurfaceDrawable(activeTheme, density)
+            btn.setTextColor(Color.parseColor(activeTheme.textPrimaryHex))
         }
 
-        AlertDialog.Builder(this, themeManager.dialogThemeRes(activeTheme))
-            .setTitle("Choose your look")
-            .setAdapter(adapter) { _, which ->
-                themeManager.currentTheme = themes[which]
-                applyThemeAndWallpaper()
-                Toast.makeText(this, "Design: ${themes[which].label}", Toast.LENGTH_SHORT).show()
-            }
-            .setPositiveButton("Wallpaper") { _, _ ->
-                showWallpaperPickerDialog()
-            }
-            .setNegativeButton("Close", null)
-            .show()
+        binding.rvDesignPreviews.layoutManager = GridLayoutManager(this, 3)
+        binding.rvDesignPreviews.adapter = DesignPreviewAdapter(themeManager) { picked ->
+            themeManager.currentTheme = picked
+            applyThemeAndWallpaper()
+            binding.designPickerOverlay.visibility = View.GONE
+            Toast.makeText(this, "Design: ${picked.label}", Toast.LENGTH_SHORT).show()
+            binding.btnHomeSearch.requestFocus()
+        }
+        binding.btnDesignWallpaper.setOnClickListener {
+            showWallpaperPickerDialog()
+        }
+        binding.btnDesignClose.setOnClickListener {
+            binding.designPickerOverlay.visibility = View.GONE
+            binding.btnHomeSearch.requestFocus()
+        }
+        binding.designPickerOverlay.visibility = View.VISIBLE
+        binding.rvDesignPreviews.post { binding.rvDesignPreviews.requestFocus() }
     }
 
     private fun showWallpaperPickerDialog() {
@@ -1389,25 +1445,35 @@ class MainActivity : AppCompatActivity() {
         }
 
         val qrBitmap = phoneRemoteServer!!.generateQrBitmap(remoteUrl)
+        val density = resources.displayMetrics.density
+        val qrSizePx = (240 * density).toInt()
+        val qrPadPx = (18 * density).toInt()
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(36, 28, 36, 20)
+            setPadding((24 * density).toInt(), (20 * density).toInt(), (24 * density).toInt(), (14 * density).toInt())
+        }
+        val qrFrame = LinearLayout(this).apply {
+            setBackgroundColor(Color.WHITE)
+            setPadding(qrPadPx, qrPadPx, qrPadPx, qrPadPx)
         }
         val iv = ImageView(this).apply {
             setImageBitmap(qrBitmap)
-            layoutParams = LinearLayout.LayoutParams(420, 420)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(qrSizePx, qrSizePx)
         }
+        qrFrame.addView(iv)
         val tv = TextView(this).apply {
             text = "Scan QR or open on your phone:\n$remoteUrl"
             gravity = Gravity.CENTER
             textSize = 15f
-            setPadding(0, 18, 0, 0)
+            setPadding(0, (16 * density).toInt(), 0, 0)
         }
-        container.addView(iv)
+        container.addView(qrFrame)
         container.addView(tv)
 
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
             .setTitle("Phone-to-TV Remote Keyboard")
             .setView(container)
             .setPositiveButton("Keep Running", null)
@@ -1748,6 +1814,11 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (binding.designPickerOverlay.visibility == View.VISIBLE) {
+            binding.designPickerOverlay.visibility = View.GONE
+            binding.btnHomeSearch.requestFocus()
+            return
+        }
         if (customVideoView != null) {
             activeTab().webView?.webChromeClient?.onHideCustomView()
             return
