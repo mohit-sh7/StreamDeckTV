@@ -1,0 +1,52 @@
+package com.streamtv.browser
+
+import com.streamtv.browser.browser.AdBlockRules
+import com.streamtv.browser.extensions.ExtensionManager
+import com.streamtv.browser.player.StreamSniffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BrowserCoreTests {
+
+    @Test
+    fun `extension pattern matches wildcard and subdomain URLs`() {
+        assertTrue(ExtensionManager.matchesPattern("https://example.com/page", "*://*/*"))
+        assertTrue(ExtensionManager.matchesPattern("https://www.youtube.com/tv", "*://*.youtube.com/*"))
+        assertTrue(ExtensionManager.matchesPattern("https://music.youtube.com/watch", "*://*.youtube.com/*"))
+        assertFalse(ExtensionManager.matchesPattern("https://www.hotstar.com/in", "*://*.youtube.com/*"))
+    }
+
+    @Test
+    fun `stream sniffer detects HLS, DASH, and direct video URLs`() {
+        assertTrue(StreamSniffer.isStreamUrl("https://cdn.example.com/live/master.m3u8?token=abc"))
+        assertTrue(StreamSniffer.isStreamUrl("https://cdn.example.com/vod/manifest.mpd"))
+        assertTrue(StreamSniffer.isStreamUrl("https://cdn.example.com/video/movie.mp4?hd=1"))
+        assertFalse(StreamSniffer.isStreamUrl("https://www.hotstar.com/in/home"))
+        assertFalse(StreamSniffer.isStreamUrl("https://example.com/app.js"))
+        assertFalse(StreamSniffer.isStreamUrl(""))
+    }
+
+    @Test
+    fun `adblock rules parse EasyList and match subdomains`() {
+        val raw = """
+            ! Comment line
+            [Adblock Plus 2.0]
+            ||doubleclick.net^
+            ||ads.example.com/banner$third-party
+            ##.sponsored-banner
+            /pagead/js/
+            @@||allowed.example.com^
+        """.trimIndent()
+
+        val parsed = AdBlockRules.parseEasyList(raw)
+        assertEquals(setOf("doubleclick.net", "ads.example.com"), parsed.domains)
+        assertEquals(setOf(".sponsored-banner"), parsed.cosmeticSelectors)
+        assertEquals(setOf("/pagead/js/"), parsed.urlSubstrings)
+
+        assertTrue(AdBlockRules.isHostBlocked("pagead.doubleclick.net", parsed.domains))
+        assertTrue(AdBlockRules.isHostBlocked("doubleclick.net", parsed.domains))
+        assertFalse(AdBlockRules.isHostBlocked("youtube.com", parsed.domains))
+    }
+}

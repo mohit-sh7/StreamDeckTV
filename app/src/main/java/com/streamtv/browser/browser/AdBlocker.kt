@@ -51,30 +51,11 @@ class AdBlocker(context: Context) {
      * Parses EasyList-style filter rules (||domain^, ##css-selector, or URL substrings).
      */
     fun importEasyListRules(rawText: String): Int {
+        val parsed = AdBlockRules.parseEasyList(rawText)
         var added = 0
-        rawText.lineSequence().forEach { line ->
-            val rule = line.trim()
-            if (rule.isEmpty() || rule.startsWith("!") || rule.startsWith("[")) return@forEach
-            when {
-                rule.startsWith("##") -> {
-                    val sel = rule.removePrefix("##").trim()
-                    if (sel.isNotEmpty() && cosmeticSelectors.add(sel)) added++
-                }
-                rule.startsWith("||") -> {
-                    val host = rule.removePrefix("||")
-                        .substringBefore("^")
-                        .substringBefore("/")
-                        .substringBefore("$")
-                        .lowercase()
-                        .trim()
-                    if (host.contains('.') && customDomains.add(host)) added++
-                }
-                !rule.startsWith("@@") && rule.length >= 5 -> {
-                    val clean = rule.substringBefore("$").replace("*", "")
-                    if (clean.length >= 5 && urlSubstrings.add(clean.lowercase())) added++
-                }
-            }
-        }
+        parsed.domains.forEach { if (customDomains.add(it)) added++ }
+        parsed.urlSubstrings.forEach { if (urlSubstrings.add(it)) added++ }
+        parsed.cosmeticSelectors.forEach { if (cosmeticSelectors.add(it)) added++ }
         prefs.edit()
             .putStringSet(KEY_CUSTOM_DOMAINS, customDomains.toSet())
             .putStringSet(KEY_URL_RULES, urlSubstrings.toSet())
@@ -87,7 +68,11 @@ class AdBlocker(context: Context) {
         if (!isEnabled || url.isNullOrBlank()) return false
         val lowerUrl = url.lowercase()
         val host = Uri.parse(lowerUrl).host ?: return false
-        if (isHostBlocked(host)) return true
+        if (AdBlockRules.isHostBlocked(host, DEFAULT_BLOCKED_HOSTS) ||
+            AdBlockRules.isHostBlocked(host, customDomains)
+        ) {
+            return true
+        }
         return DEFAULT_URL_PATTERNS.any { lowerUrl.contains(it) } ||
             urlSubstrings.any { lowerUrl.contains(it) }
     }

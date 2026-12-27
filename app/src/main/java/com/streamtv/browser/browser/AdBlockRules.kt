@@ -1,0 +1,65 @@
+package com.streamtv.browser.browser
+
+import java.net.URI
+
+/**
+ * Pure-Kotlin host, URL-pattern, and EasyList rule matcher for unit testing and AdBlocker.
+ */
+internal object AdBlockRules {
+
+    data class ParsedEasyList(
+        val domains: Set<String>,
+        val urlSubstrings: Set<String>,
+        val cosmeticSelectors: Set<String>
+    )
+
+    fun extractHost(url: String): String? {
+        return try {
+            URI(url).host?.lowercase()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isHostBlocked(host: String, blockedHosts: Set<String>): Boolean {
+        var current = host.lowercase()
+        while (current.contains('.')) {
+            if (blockedHosts.contains(current)) return true
+            val dotIndex = current.indexOf('.')
+            if (dotIndex == -1 || dotIndex + 1 >= current.length) break
+            current = current.substring(dotIndex + 1)
+        }
+        return false
+    }
+
+    fun parseEasyList(rawText: String): ParsedEasyList {
+        val domains = mutableSetOf<String>()
+        val urlSubstrings = mutableSetOf<String>()
+        val cosmeticSelectors = mutableSetOf<String>()
+
+        rawText.lineSequence().forEach { line ->
+            val rule = line.trim()
+            if (rule.isEmpty() || rule.startsWith("!") || rule.startsWith("[")) return@forEach
+            when {
+                rule.startsWith("##") -> {
+                    val sel = rule.removePrefix("##").trim()
+                    if (sel.isNotEmpty()) cosmeticSelectors.add(sel)
+                }
+                rule.startsWith("||") -> {
+                    val host = rule.removePrefix("||")
+                        .substringBefore("^")
+                        .substringBefore("/")
+                        .substringBefore("$")
+                        .lowercase()
+                        .trim()
+                    if (host.contains('.')) domains.add(host)
+                }
+                !rule.startsWith("@@") && rule.length >= 5 -> {
+                    val clean = rule.substringBefore("$").replace("*", "")
+                    if (clean.length >= 5) urlSubstrings.add(clean.lowercase())
+                }
+            }
+        }
+        return ParsedEasyList(domains, urlSubstrings, cosmeticSelectors)
+    }
+}
