@@ -598,7 +598,7 @@ class MainActivity : AppCompatActivity() {
                         view.settings.userAgentString = profile.userAgent
                     }
                     if (view != null) {
-                        adBlocker.injectYouTubeScriptlet(view, nextUrl)
+                        adBlocker.injectSiteAdBlockScriptlets(view, nextUrl)
                     }
                     if (tab == activeTab()) {
                         applyInputMode(profile.inputMode)
