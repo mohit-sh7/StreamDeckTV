@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -26,6 +27,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -34,6 +36,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.streamtv.browser.browser.AdBlocker
 import com.streamtv.browser.browser.SiteProfileManager
@@ -245,10 +248,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        binding.cursorLayout.onTopEdgeReached = {
-            if (!activeTab().isHome && binding.floatingToolbarWrap.visibility != View.VISIBLE) {
-                showFloatingToolbar(focusSearch = false)
-            }
+        binding.btnPlayNative.setOnFocusChangeListener { _, hasFocus ->
+            binding.btnPlayNative.setTextColor(if (hasFocus) Color.BLACK else Color.parseColor("#64D2FF"))
+            if (hasFocus) scheduleToolbarAutoHide()
         }
         refreshAdBlockBadge()
     }
@@ -267,6 +269,8 @@ class MainActivity : AppCompatActivity() {
         }
         if (focusSearch) {
             binding.etUrl.requestFocus()
+        } else {
+            binding.btnBack.requestFocus()
         }
         scheduleToolbarAutoHide()
     }
@@ -294,18 +298,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val curatedTopPicks = listOf(
+        Bookmark("pick_yt", "YouTube TV", "https://www.youtube.com/tv", "#FF0000"),
+        Bookmark("pick_hs", "Hotstar", "https://www.hotstar.com", "#0A84FF"),
+        Bookmark("pick_nf", "Netflix", "https://www.netflix.com", "#E50914"),
+        Bookmark("pick_pv", "Prime Video", "https://www.primevideo.com", "#00A8E1"),
+        Bookmark("pick_pl", "Plex", "https://app.plex.tv", "#E5A00D"),
+        Bookmark("pick_tw", "Twitch", "https://www.twitch.tv", "#9146FF"),
+        Bookmark("pick_sp", "Spotify", "https://open.spotify.com", "#1DB954")
+    )
+
     private fun setupHomeGrid() {
         val bookmarks = storage.getBookmarks()
         featuredBookmark = bookmarks.firstOrNull()
         updateHeroSection(featuredBookmark)
 
         val onRemoveBookmark: (Bookmark) -> Unit = { bookmark ->
-            AlertDialog.Builder(this)
+            AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
                 .setTitle("Remove Bookmark")
                 .setMessage("Remove \"${bookmark.title}\" from bookmarks?")
                 .setPositiveButton("Remove") { _, _ ->
                     val updated = storage.removeBookmark(bookmark.id)
-                    heroCardAdapter.update(updated)
                     circleSiteAdapter.update(updated)
                 }
                 .setNegativeButton("Cancel", null)
@@ -313,16 +326,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         heroCardAdapter = HeroCardAdapter(
-            items = bookmarks,
+            items = curatedTopPicks,
+            themeManager = themeManager,
             onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
             onFocusChanged = { bookmark ->
                 featuredBookmark = bookmark
                 updateHeroSection(bookmark)
             },
-            onLongClick = onRemoveBookmark
+            onLongClick = { bookmark ->
+                loadUrlInActiveTab(bookmark.url)
+            }
         )
         circleSiteAdapter = CircleSiteAdapter(
             items = bookmarks,
+            themeManager = themeManager,
             onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
             onLongClick = onRemoveBookmark,
             onAddClick = { showAddBookmarkDialog() }
@@ -338,14 +355,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.navForYou.setOnClickListener {
-            heroCardAdapter.update(storage.getBookmarks())
+            heroCardAdapter.update(curatedTopPicks)
+            binding.tvSectionTopPicks.text = "Top picks for you"
         }
         binding.navStreaming.setOnClickListener {
-            val streaming = storage.getBookmarks().filter {
-                it.url.contains("youtube") || it.url.contains("hotstar") ||
-                    it.url.contains("plex") || it.url.contains("twitch")
+            val streaming = curatedTopPicks.filter {
+                !it.url.contains("spotify")
             }
-            heroCardAdapter.update(if (streaming.isNotEmpty()) streaming else storage.getBookmarks())
+            heroCardAdapter.update(streaming)
+            binding.tvSectionTopPicks.text = "Streaming apps"
         }
         binding.navGoogle.setOnClickListener {
             loadUrlInActiveTab(themeManager.currentSearchEngine.homepageUrl)
@@ -380,6 +398,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSearchEngineUi() {
         val active = themeManager.currentSearchEngine
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val activeTextColor = when {
+            theme == ThemeManager.UiTheme.LIVE_TILES ||
+                theme == ThemeManager.UiTheme.SWISS ||
+                theme == ThemeManager.UiTheme.PAPER ||
+                theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
+            theme == ThemeManager.UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
+            else -> Color.BLACK
+        }
+
         SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
         binding.tvHomeSearchPrompt.text = "Search ${active.label} or type a URL"
         binding.etUrl.hint = "Search ${active.label} or enter URL"
@@ -393,15 +423,10 @@ class MainActivity : AppCompatActivity() {
         pills.forEach { (engine, views) ->
             val (pill, label) = views
             val isSelected = engine == active
-            if (isSelected) {
-                pill.setBackgroundResource(R.drawable.gtv_pill_bg)
-                pill.alpha = 1f
-                label.setTextColor(android.graphics.Color.WHITE)
-            } else {
-                pill.setBackgroundResource(R.drawable.glass_pill_bg)
-                pill.alpha = 0.78f
-                label.setTextColor(getColor(R.color.tv_text_primary))
-            }
+            pill.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = isSelected)
+            pill.alpha = if (isSelected) 1f else 0.85f
+            label.setTextColor(if (isSelected) activeTextColor else textPrimary)
+            label.typeface = themeManager.typefaceFor(theme)
         }
     }
 
@@ -450,13 +475,16 @@ class MainActivity : AppCompatActivity() {
         val typeface = themeManager.typefaceFor(theme)
 
         binding.homeContainer.background = themeManager.createBackgroundDrawable(theme)
-        binding.homeScrim.visibility = if (theme.isLight) View.GONE else View.VISIBLE
         binding.tvBrandWordmark.setTextColor(textPrimary)
         binding.tvBrandWordmark.typeface = typeface
         binding.tvHeroTitle.setTextColor(textPrimary)
         binding.tvHeroTitle.typeface = typeface
         binding.tvHomeSearchPrompt.setTextColor(textSecondary)
         binding.tvHomeSearchPrompt.typeface = typeface
+        binding.tvSectionSites.setTextColor(textPrimary)
+        binding.tvSectionSites.typeface = typeface
+        binding.tvSectionTopPicks.setTextColor(textPrimary)
+        binding.tvSectionTopPicks.typeface = typeface
 
         listOf(
             binding.navForYou,
@@ -465,15 +493,37 @@ class MainActivity : AppCompatActivity() {
             binding.btnHomeTheme,
             binding.btnHomeTour
         ).forEach { pill ->
-            pill.background = themeManager.createSurfaceDrawable(theme, density)
+            pill.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
             pill.setTextColor(textPrimary)
             pill.typeface = typeface
         }
-        binding.btnHomeSearch.background = themeManager.createSurfaceDrawable(theme, density, focused = false)
+        binding.btnHomeSearch.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
+        binding.searchProviderGroup.background = themeManager.createSurfaceDrawable(theme, density)
+        updateSearchEngineUi()
+
+        // Layout variation per design: Live tiles & Brutalist use a 3-column grid for Top Picks
+        val useGrid = theme == ThemeManager.UiTheme.LIVE_TILES || theme == ThemeManager.UiTheme.BRUTALIST
+        binding.rvTopPicks.layoutManager = if (useGrid) {
+            GridLayoutManager(this, 3)
+        } else {
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        }
+        heroCardAdapter.notifyDataSetChanged()
+        circleSiteAdapter.notifyDataSetChanged()
+
+        // Style floating toolbar to match design
+        val toolbarBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = (if (theme.cornerDp == 0f) 4f else 34f) * density
+            setColor(Color.parseColor(if (theme.isLight) "#E61C1E26" else "#C80E1220"))
+            setStroke((1f * density).toInt(), Color.parseColor(theme.accentHex))
+        }
+        binding.topToolbar.background = toolbarBg
 
         val preset = themeManager.currentWallpaper
         if (preset == ThemeManager.WallpaperPreset.BING_DAILY) {
             binding.ivHomeWallpaper.visibility = View.VISIBLE
+            binding.homeScrim.visibility = View.VISIBLE
             binding.ivHomeWallpaper.setImageDrawable(themeManager.createBackgroundDrawable(theme))
             themeManager.fetchBingDailyWallpaper { bmp ->
                 if (bmp != null) {
@@ -481,20 +531,59 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } else {
-            binding.ivHomeWallpaper.setImageDrawable(themeManager.createBackgroundDrawable(theme))
+            binding.homeScrim.visibility = View.GONE
+            if (theme == ThemeManager.UiTheme.SOFT_DARK || theme == ThemeManager.UiTheme.GLASS) {
+                binding.ivHomeWallpaper.visibility = View.VISIBLE
+                binding.ivHomeWallpaper.setImageDrawable(themeManager.createGradientDrawable(preset))
+            } else {
+                binding.ivHomeWallpaper.visibility = View.GONE
+            }
         }
     }
 
     private fun showThemeAndWallpaperDialog() {
         val themes = ThemeManager.UiTheme.values()
-        val themeLabels = themes.map {
-            val mark = if (it == themeManager.currentTheme) "● " else "   "
-            "$mark${it.label}"
-        }.toTypedArray()
+        val activeTheme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val adapter = object : ArrayAdapter<ThemeManager.UiTheme>(
+            this,
+            android.R.layout.simple_list_item_1,
+            themes
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val item = themes[position]
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding((20 * density).toInt(), (14 * density).toInt(), (20 * density).toInt(), (14 * density).toInt())
+                }
+                val swatch = View(context).apply {
+                    val size = (22 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                        marginEnd = (14 * density).toInt()
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor(item.bgHex))
+                        setStroke((3 * density).toInt(), Color.parseColor(item.accentHex))
+                    }
+                }
+                val label = TextView(context).apply {
+                    val mark = if (item == activeTheme) "✓ " else ""
+                    text = "$mark${item.label}"
+                    textSize = 16f
+                    setTextColor(if (activeTheme.isLight) Color.BLACK else Color.WHITE)
+                    typeface = themeManager.typefaceFor(item)
+                }
+                row.addView(swatch)
+                row.addView(label)
+                return row
+            }
+        }
 
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, themeManager.dialogThemeRes(activeTheme))
             .setTitle("Choose your look")
-            .setItems(themeLabels) { _, which ->
+            .setAdapter(adapter) { _, which ->
                 themeManager.currentTheme = themes[which]
                 applyThemeAndWallpaper()
                 Toast.makeText(this, "Design: ${themes[which].label}", Toast.LENGTH_SHORT).show()
@@ -513,7 +602,7 @@ class MainActivity : AppCompatActivity() {
             "$mark${it.label}"
         }.toTypedArray()
 
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
             .setTitle("Choose Home Wallpaper")
             .setItems(labels) { _, which ->
                 themeManager.currentWallpaper = presets[which]
@@ -525,121 +614,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showOnboardingTour() {
-        var step = 0
-        val steps = listOf(
-            Triple(
-                "INTRODUCING STREAMDECKTV",
-                "The web, reimagined for your TV.",
-                "Pick your aesthetic right now — watch the home screen adapt live behind this card."
-            ),
-            Triple(
-                "EFFORTLESS NAVIGATION",
-                "Type with your phone. Search with Google.",
-                "Press '/' anytime to search Google, use Arrow keys + Enter to browse rows, or scan a QR code to type from your phone."
-            ),
-            Triple(
-                "BRAVE-STYLE SHIELDS",
-                "Ad-free YouTube & Hotstar.",
-                "Network filtering, JSON player pruning, and IMA ad-SDK blocking run automatically so you just watch."
-            ),
-            Triple(
-                "READY TO STREAM",
-                "You're all set.",
-                "Jump straight into YouTube TV, Hotstar, or explore your customized home screen."
-            )
-        )
-
-        fun addInteractiveChip(label: String, onClick: () -> Unit) {
-            val chip = TextView(this).apply {
-                text = label
-                setTextColor(getColor(R.color.tv_text_primary))
-                textSize = 13f
-                setPadding(28, 16, 28, 16)
-                setBackgroundResource(R.drawable.glass_pill_bg)
-                isFocusable = true
-                isClickable = true
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = 14 }
-                setOnClickListener { onClick() }
-            }
-            binding.onboardInteractiveRow.addView(chip)
-        }
-
-        fun renderStep() {
-            val (badge, title, body) = steps[step]
-            binding.tvOnboardStep.text = badge
-            binding.tvOnboardTitle.text = title
-            binding.tvOnboardBody.text = body
-            binding.tvOnboardDots.text = (0..steps.lastIndex).joinToString(" ") { idx ->
-                if (idx == step) "●" else "○"
-            }
-            binding.btnOnboardNext.text = if (step == steps.lastIndex) "Start Browsing" else "Continue →"
-
-            binding.onboardInteractiveRow.removeAllViews()
-            when (step) {
-                0 -> {
-                    ThemeManager.UiTheme.values().forEach { t ->
-                        val mark = if (t == themeManager.currentTheme) "✓ " else ""
-                        addInteractiveChip("$mark${t.label}") {
-                            themeManager.currentTheme = t
-                            applyThemeAndWallpaper()
-                            renderStep()
-                        }
-                    }
-                }
-                1 -> {
-                    addInteractiveChip("🔍 Try Google Search") {
-                        themeManager.onboardingCompleted = true
-                        binding.onboardingOverlay.visibility = View.GONE
-                        showFloatingToolbar(focusSearch = true)
-                    }
-                    addInteractiveChip("📱 Pair Phone QR") {
-                        showPhoneRemoteDialog()
-                    }
-                }
-                2 -> {
-                    val shieldState = if (adBlocker.isEnabled) "ON" else "OFF"
-                    addInteractiveChip("🛡 Shields: $shieldState") {
-                        adBlocker.isEnabled = !adBlocker.isEnabled
-                        refreshAdBlockBadge()
-                        renderStep()
-                    }
-                    addInteractiveChip("🖼 Bing Daily Wallpaper") {
-                        themeManager.currentWallpaper = ThemeManager.WallpaperPreset.BING_DAILY
-                        applyThemeAndWallpaper()
-                        Toast.makeText(this, "Bing Daily Wallpaper active", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                3 -> {
-                    addInteractiveChip("▶ Open YouTube TV") {
-                        themeManager.onboardingCompleted = true
-                        binding.onboardingOverlay.visibility = View.GONE
-                        loadUrlInActiveTab("https://www.youtube.com/tv")
-                    }
-                    addInteractiveChip("★ Open Hotstar") {
-                        themeManager.onboardingCompleted = true
-                        binding.onboardingOverlay.visibility = View.GONE
-                        loadUrlInActiveTab("https://www.hotstar.com")
-                    }
-                }
-            }
-
-            // Apple-style subtle fade & slide-up transition
-            binding.onboardingCard.alpha = 0f
-            binding.onboardingCard.translationY = 22f
-            binding.onboardingCard.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(260)
-                .start()
-        }
-
         binding.onboardingOverlay.visibility = View.VISIBLE
-        binding.onboardingCard.visibility = View.GONE
         binding.wvOnboarding.visibility = View.VISIBLE
         binding.wvOnboarding.alpha = 1f
+        val lookId = themeManager.currentTheme.id
+        val searchId = themeManager.currentSearchEngine.id
+        val reopen = if (themeManager.onboardingCompleted) 1 else 0
+
         binding.wvOnboarding.apply {
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
@@ -647,11 +628,11 @@ class MainActivity : AppCompatActivity() {
             removeJavascriptInterface("StreamDeckIntro")
             addJavascriptInterface(object {
                 @JavascriptInterface
-                fun onComplete(designId: String, searchId: String) {
+                fun onComplete(designId: String, engineId: String) {
                     runOnUiThread {
                         val pickedTheme = ThemeManager.UiTheme.values().firstOrNull { it.id == designId }
                             ?: ThemeManager.UiTheme.SOFT_DARK
-                        val pickedEngine = ThemeManager.SearchEngine.values().firstOrNull { it.id == searchId }
+                        val pickedEngine = ThemeManager.SearchEngine.values().firstOrNull { it.id == engineId }
                             ?: ThemeManager.SearchEngine.GOOGLE
                         themeManager.currentTheme = pickedTheme
                         themeManager.currentSearchEngine = pickedEngine
@@ -677,24 +658,8 @@ class MainActivity : AppCompatActivity() {
                     onComplete("soft_dark", themeManager.currentSearchEngine.id)
                 }
             }, "StreamDeckIntro")
-            loadUrl("file:///android_asset/welcome.html")
+            loadUrl("file:///android_asset/welcome.html?look=$lookId&search=$searchId&reopen=$reopen")
             requestFocus()
-        }
-
-        binding.btnOnboardSkip.setOnClickListener {
-            themeManager.onboardingCompleted = true
-            binding.onboardingOverlay.visibility = View.GONE
-            binding.rvTopPicks.requestFocus()
-        }
-        binding.btnOnboardNext.setOnClickListener {
-            if (step < steps.lastIndex) {
-                step++
-                renderStep()
-            } else {
-                themeManager.onboardingCompleted = true
-                binding.onboardingOverlay.visibility = View.GONE
-                binding.rvTopPicks.requestFocus()
-            }
         }
     }
 
@@ -705,7 +670,7 @@ class MainActivity : AppCompatActivity() {
         }
         binding.cursorLayout.onTopEdgeReached = {
             if (!activeTab().isHome) {
-                showFloatingToolbar(focusSearch = true)
+                showFloatingToolbar(focusSearch = false)
             }
         }
     }
@@ -732,9 +697,7 @@ class MainActivity : AppCompatActivity() {
             binding.etUrl.setText("")
             binding.progressBar.visibility = View.GONE
             toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
-            binding.floatingToolbarWrap.visibility = View.VISIBLE
-            binding.floatingToolbarWrap.translationY = 0f
-            binding.floatingToolbarWrap.alpha = 1f
+            binding.floatingToolbarWrap.visibility = View.GONE
         } else {
             binding.homeContainer.visibility = View.GONE
             val wv = ensureWebView(tab)
@@ -758,9 +721,7 @@ class MainActivity : AppCompatActivity() {
         binding.etUrl.setText("")
         binding.progressBar.visibility = View.GONE
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
-        binding.floatingToolbarWrap.visibility = View.VISIBLE
-        binding.floatingToolbarWrap.translationY = 0f
-        binding.floatingToolbarWrap.alpha = 1f
+        binding.floatingToolbarWrap.visibility = View.GONE
         binding.cursorLayout.invalidate()
     }
 
@@ -1118,13 +1079,28 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "No browsing history yet", Toast.LENGTH_SHORT).show()
             return
         }
-        val labels = history.map { "${it.title}\n${it.url}" }.toTypedArray()
-        AlertDialog.Builder(this)
+        val dialogTheme = themeManager.dialogThemeRes(themeManager.currentTheme)
+        val labels = history.map { item ->
+            val host = try {
+                Uri.parse(item.url).host?.removePrefix("www.") ?: item.url
+            } catch (_: Exception) {
+                item.url
+            }
+            "${item.title}\n$host"
+        }.toTypedArray()
+        AlertDialog.Builder(this, dialogTheme)
             .setTitle("Browsing History")
             .setItems(labels) { _, which -> loadUrlInActiveTab(history[which].url) }
             .setNeutralButton("Clear History") { _, _ ->
-                storage.clearHistory()
-                Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
+                AlertDialog.Builder(this, dialogTheme)
+                    .setTitle("Clear History?")
+                    .setMessage("Remove all ${history.size} visited pages from history?")
+                    .setPositiveButton("Clear") { _, _ ->
+                        storage.clearHistory()
+                        Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
             }
             .setNegativeButton("Close", null)
             .show()
@@ -1262,11 +1238,23 @@ class MainActivity : AppCompatActivity() {
             scheduleToolbarAutoHide()
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
-            if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+            if (event.keyCode == KeyEvent.KEYCODE_MENU ||
+                event.keyCode == KeyEvent.KEYCODE_INFO ||
+                event.keyCode == KeyEvent.KEYCODE_GUIDE ||
+                event.keyCode == KeyEvent.KEYCODE_MEDIA_TOP_MENU
+            ) {
                 if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
                     hideFloatingToolbar()
                 } else {
-                    showFloatingToolbar(focusSearch = true)
+                    showFloatingToolbar(focusSearch = false)
+                }
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.isLongPress) {
+                if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
+                    hideFloatingToolbar()
+                } else {
+                    showFloatingToolbar(focusSearch = false)
                 }
                 return true
             }

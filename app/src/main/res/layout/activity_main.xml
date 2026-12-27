@@ -39,6 +39,8 @@
                 <ScrollView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:fillViewport="true"
                     android:paddingStart="36dp"
                     android:paddingTop="20dp"
@@ -46,8 +48,11 @@
                     android:paddingBottom="24dp">
 
                     <LinearLayout
+                        android:id="@+id/homeRootColumn"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
                         android:orientation="vertical">
 
                         <!-- Top Pill Nav -->
@@ -226,6 +231,7 @@
 
                             <!-- Search Engine Switcher Pills (with real logos) -->
                             <LinearLayout
+                                android:id="@+id/searchProviderGroup"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp"
@@ -361,10 +367,11 @@
 
                         <!-- Row 1: Your sites & bookmarks (glass logo cards + Add site) -->
                         <TextView
+                            android:id="@+id/tvSectionSites"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="20dp"
-                            android:layout_marginBottom="10dp"
+                            android:layout_marginBottom="6dp"
                             android:text="Your sites &amp; bookmarks"
                             android:textColor="@color/tv_text_primary"
                             android:textSize="16sp"
@@ -374,15 +381,21 @@
                             android:id="@+id/rvCircleSites"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:clipChildren="false"
                             android:clipToPadding="false"
-                            android:nestedScrollingEnabled="false" />
+                            android:nestedScrollingEnabled="false"
+                            android:paddingStart="4dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="4dp"
+                            android:paddingBottom="6dp" />
 
                         <!-- Row 2: Top picks for you (with real logos) -->
                         <TextView
+                            android:id="@+id/tvSectionTopPicks"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
-                            android:layout_marginBottom="10dp"
+                            android:layout_marginTop="14dp"
+                            android:layout_marginBottom="6dp"
                             android:text="Top picks for you"
                             android:textColor="@color/tv_text_primary"
                             android:textSize="16sp"
@@ -392,8 +405,13 @@
                             android:id="@+id/rvTopPicks"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:clipChildren="false"
                             android:clipToPadding="false"
-                            android:nestedScrollingEnabled="false" />
+                            android:nestedScrollingEnabled="false"
+                            android:paddingStart="4dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="4dp"
+                            android:paddingBottom="6dp" />
                     </LinearLayout>
                 </ScrollView>
             </FrameLayout>
@@ -419,7 +437,8 @@
         android:layout_marginTop="14dp"
         android:elevation="16dp"
         android:gravity="center_horizontal"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/topToolbar"
@@ -690,105 +709,6 @@
             android:layout_height="match_parent"
             android:focusable="true"
             android:focusableInTouchMode="true" />
-
-        <LinearLayout
-            android:id="@+id/onboardingCard"
-            android:layout_width="700dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:background="@drawable/tv_card_bg"
-            android:orientation="vertical"
-            android:padding="36dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:id="@+id/ivOnboardLogo"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:layout_marginEnd="14dp"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_streamdeck_logo" />
-
-                <TextView
-                    android:id="@+id/tvOnboardStep"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:letterSpacing="0.08"
-                    android:text="STREAMDECKTV"
-                    android:textColor="@color/tv_accent"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvOnboardTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:text="Introducing StreamDeckTV."
-                android:textColor="@color/tv_text_primary"
-                android:textSize="32sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvOnboardBody"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:lineSpacingMultiplier="1.3"
-                android:text="Designed for the big screen."
-                android:textColor="#CBD5E1"
-                android:textSize="16sp" />
-
-            <!-- Interactive Live Controls Row inside Onboarding -->
-            <LinearLayout
-                android:id="@+id/onboardInteractiveRow"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:orientation="horizontal" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvOnboardDots"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:letterSpacing="0.2"
-                    android:text="● ○ ○ ○"
-                    android:textColor="@color/tv_text_secondary"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/btnOnboardSkip"
-                    style="@style/TvToolbarButton"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
-                    android:text="Skip" />
-
-                <TextView
-                    android:id="@+id/btnOnboardNext"
-                    style="@style/TvToolbarButton"
-                    android:layout_marginEnd="0dp"
-                    android:paddingStart="24dp"
-                    android:paddingEnd="24dp"
-                    android:text="Continue"
-                    android:textColor="@color/tv_accent"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
     </FrameLayout>
 
     <!-- Fullscreen HTML5 Video Container -->
