@@ -50,34 +50,32 @@ class ExtensionManager(context: Context) {
     }
 
     /**
-     * Injects all enabled extensions whose matchPattern matches [url] into [webView].
+     * Injects each enabled matching extension independently into [webView] so a syntax error
+     * or trailing comment in one userscript never breaks other extensions.
      */
     fun injectMatchingExtensions(webView: WebView, url: String?) {
         if (url.isNullOrBlank()) return
         val matching = extensions.filter { it.enabled && matchesPattern(url, it.matchPattern) }
-        if (matching.isEmpty()) return
-
-        val scriptBuilder = StringBuilder()
-        scriptBuilder.append("(function(){try{")
         matching.forEach { ext ->
             if (ext.css.isNotBlank()) {
                 val safeCss = JSONObject.quote(ext.css)
-                val styleId = JSONObject.quote("streamtv-ext-css-${ext.id}")
-                scriptBuilder.append(
+                val styleId = JSONObject.quote("streamdecktv-ext-css-${ext.id}")
+                val cssScript = "(function(){try{" +
                     "if(!document.getElementById($styleId)){" +
-                        "var s=document.createElement('style');" +
-                        "s.id=$styleId;" +
-                        "s.textContent=$safeCss;" +
-                        "(document.head||document.documentElement).appendChild(s);" +
-                        "}"
-                )
+                    "var s=document.createElement('style');" +
+                    "s.id=$styleId;" +
+                    "s.textContent=$safeCss;" +
+                    "(document.head||document.documentElement).appendChild(s);" +
+                    "}" +
+                    "}catch(e){console.warn('StreamDeckTV CSS ext error',e);}})();"
+                webView.evaluateJavascript(cssScript, null)
             }
             if (ext.js.isNotBlank()) {
-                scriptBuilder.append("try{${ext.js}}catch(e){console.warn('StreamTV ext error',e);}")
+                // Newline before closing IIFE ensures a trailing // comment cannot break the wrapper
+                val jsScript = "(function(){\ntry{\n${ext.js}\n}catch(e){console.warn('StreamDeckTV JS ext error',e);}\n})();"
+                webView.evaluateJavascript(jsScript, null)
             }
         }
-        scriptBuilder.append("}catch(err){console.warn('StreamTV injector error',err);}})();")
-        webView.evaluateJavascript(scriptBuilder.toString(), null)
     }
 
     private fun parseUserscriptIfPresent(
@@ -119,31 +117,6 @@ class ExtensionManager(context: Context) {
             enabled = true,
             builtIn = false
         )
-    }
-
-    private fun matchesPattern(url: String, pattern: String): Boolean {
-        val clean = pattern.trim()
-        if (clean.isEmpty() || clean == "*" || clean == "*://*/*" || clean == "<all_urls>") {
-            return true
-        }
-        val regexStr = buildString {
-            append("^")
-            clean.forEach { ch ->
-                when (ch) {
-                    '*' -> append(".*")
-                    '.', '?', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|', '\\' -> {
-                        append('\\').append(ch)
-                    }
-                    else -> append(ch)
-                }
-            }
-            append("$")
-        }
-        return try {
-            Regex(regexStr, RegexOption.IGNORE_CASE).containsMatchIn(url)
-        } catch (_: Exception) {
-            url.contains(clean, ignoreCase = true)
-        }
     }
 
     private fun loadExtensions() {
@@ -231,8 +204,8 @@ class ExtensionManager(context: Context) {
         ),
         TvExtension(
             id = "builtin-cookie-dismiss",
-            name = "Cookie Banner Auto-Dismiss",
-            description = "Automatically hides common cookie consent popups so TV browsing stays smooth.",
+            name = "Cookie Banner Hider",
+            description = "Hides common cookie consent overlays via CSS without clicking Accept.",
             version = "1.0",
             matchPattern = "*://*/*",
             css = """
@@ -241,13 +214,6 @@ class ExtensionManager(context: Context) {
                 #onetrust-banner-sdk, .fc-consent-root {
                     display: none !important;
                 }
-            """.trimIndent(),
-            js = """
-                var selectors = ['[aria-label*="Accept" i]', 'button[id*="accept" i]', '#onetrust-accept-btn-handler'];
-                selectors.forEach(function(sel){
-                    var btn = document.querySelector(sel);
-                    if(btn) btn.click();
-                });
             """.trimIndent(),
             enabled = true,
             builtIn = true
@@ -282,5 +248,30 @@ class ExtensionManager(context: Context) {
     companion object {
         private const val PREFS_NAME = "streamtv_extensions"
         private const val KEY_EXTENSIONS = "extensions_json"
+
+        internal fun matchesPattern(url: String, pattern: String): Boolean {
+            val clean = pattern.trim()
+            if (clean.isEmpty() || clean == "*" || clean == "*://*/*" || clean == "<all_urls>") {
+                return true
+            }
+            val regexStr = buildString {
+                append("^")
+                clean.forEach { ch ->
+                    when (ch) {
+                        '*' -> append(".*")
+                        '.', '?', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|', '\\' -> {
+                            append('\\').append(ch)
+                        }
+                        else -> append(ch)
+                    }
+                }
+                append("$")
+            }
+            return try {
+                Regex(regexStr, RegexOption.IGNORE_CASE).containsMatchIn(url)
+            } catch (_: Exception) {
+                url.contains(clean, ignoreCase = true)
+            }
+        }
     }
 }
