@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -46,11 +47,14 @@ import com.streamtv.browser.databinding.ActivityMainBinding
 import com.streamtv.browser.extensions.ExtensionManager
 import com.streamtv.browser.model.Bookmark
 import com.streamtv.browser.model.BrowserTab
+import com.streamtv.browser.model.InstalledApp
 import com.streamtv.browser.player.NativePlayerActivity
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
+import com.streamtv.browser.tv.TvChannelHelper
 import com.streamtv.browser.ui.CircleSiteAdapter
 import com.streamtv.browser.ui.HeroCardAdapter
+import com.streamtv.browser.ui.InstalledAppAdapter
 import com.streamtv.browser.ui.SiteLogoHelper
 import com.streamtv.browser.ui.ThemeManager
 import java.net.URLEncoder
@@ -71,8 +75,11 @@ class MainActivity : AppCompatActivity() {
     }
     private lateinit var heroCardAdapter: HeroCardAdapter
     private lateinit var circleSiteAdapter: CircleSiteAdapter
+    private lateinit var installedAppAdapter: InstalledAppAdapter
 
     private var featuredBookmark: Bookmark? = null
+    private var activeInstalledApp: InstalledApp? = null
+    private val appWebViews = mutableMapOf<String, WebView>()
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
@@ -109,23 +116,51 @@ class MainActivity : AppCompatActivity() {
         setupCursorLayout()
         applyThemeAndWallpaper()
         createNewTab(openHome = true)
+        syncTvChannel()
 
-        handleIntentUrl(intent)
-        if (!themeManager.onboardingCompleted) {
+        val openedFromIntent = handleIntentUrl(intent)
+        if (!openedFromIntent && !themeManager.onboardingCompleted) {
             showOnboardingTour()
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntentUrl(intent)
     }
 
-    private fun handleIntentUrl(intent: Intent?) {
-        val data = intent?.dataString ?: return
-        if (data.startsWith("http://") || data.startsWith("https://")) {
-            loadUrlInActiveTab(data)
+    private fun handleIntentUrl(intent: Intent?): Boolean {
+        val dataUrl = intent?.dataString?.takeIf {
+            it.startsWith("http://") || it.startsWith("https://")
         }
+        val aliasUrl = try {
+            intent?.component?.let { comp ->
+                packageManager.getActivityInfo(comp, PackageManager.GET_META_DATA)
+                    .metaData?.getString(TvChannelHelper.META_TARGET_URL)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val targetUrl = dataUrl ?: aliasUrl ?: return false
+
+        binding.onboardingOverlay.visibility = View.GONE
+        val isAppMode = intent?.getBooleanExtra(TvChannelHelper.EXTRA_APP_MODE, false) == true
+        if (isAppMode) {
+            val title = intent?.getStringExtra(TvChannelHelper.EXTRA_APP_TITLE)
+                ?: storage.getInstalledApps().firstOrNull { it.url.equals(targetUrl, ignoreCase = true) }?.title
+                ?: (Uri.parse(targetUrl).host ?: "App")
+            val iconUrl = storage.getInstalledApps().firstOrNull { it.url.equals(targetUrl, ignoreCase = true) }?.iconUrl
+            openInstalledApp(InstalledApp("intent_app", title, targetUrl, iconUrl))
+        } else {
+            exitAppModeIfActive()
+            loadUrlInActiveTab(targetUrl)
+        }
+        return true
+    }
+
+    private fun syncTvChannel() {
+        TvChannelHelper.syncChannelPrograms(this, storage.getBookmarks(), storage.getInstalledApps())
     }
 
     private fun setupToolbar() {
@@ -179,10 +214,13 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Open a webpage first to bookmark it", Toast.LENGTH_SHORT).show()
             } else {
                 val updated = storage.addBookmark(tab.title, tab.url)
-                heroCardAdapter.update(updated)
                 circleSiteAdapter.update(updated)
+                syncTvChannel()
                 Toast.makeText(this, "Bookmarked: ${tab.title}", Toast.LENGTH_SHORT).show()
             }
+        }
+        binding.btnInstallApp.setOnClickListener {
+            installCurrentPageAsApp()
         }
         binding.btnCursorMode.setOnClickListener {
             currentInputMode = when (currentInputMode) {
@@ -224,6 +262,7 @@ class MainActivity : AppCompatActivity() {
             binding.btnHome,
             binding.btnVoice,
             binding.btnBookmarkPage,
+            binding.btnInstallApp,
             binding.btnCursorMode,
             binding.btnAdBlock,
             binding.btnTabs,
@@ -313,17 +352,40 @@ class MainActivity : AppCompatActivity() {
         featuredBookmark = bookmarks.firstOrNull()
         updateHeroSection(featuredBookmark)
 
-        val onRemoveBookmark: (Bookmark) -> Unit = { bookmark ->
+        val onBookmarkLongClick: (Bookmark) -> Unit = { bookmark ->
+            val options = arrayOf("Open", "Install as app", "Remove")
             AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
-                .setTitle("Remove Bookmark")
-                .setMessage("Remove \"${bookmark.title}\" from bookmarks?")
-                .setPositiveButton("Remove") { _, _ ->
-                    val updated = storage.removeBookmark(bookmark.id)
-                    circleSiteAdapter.update(updated)
+                .setTitle(bookmark.title)
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> loadUrlInActiveTab(bookmark.url)
+                        1 -> {
+                            val updated = storage.addInstalledApp(bookmark.title, bookmark.url, null)
+                            refreshInstalledAppsUi(updated)
+                            syncTvChannel()
+                            Toast.makeText(this, "Installed ${bookmark.title} as app", Toast.LENGTH_SHORT).show()
+                        }
+                        2 -> {
+                            val updated = storage.removeBookmark(bookmark.id)
+                            circleSiteAdapter.update(updated)
+                            syncTvChannel()
+                        }
+                    }
                 }
-                .setNegativeButton("Cancel", null)
                 .show()
         }
+
+        installedAppAdapter = InstalledAppAdapter(
+            items = storage.getInstalledApps(),
+            themeManager = themeManager,
+            onClick = { app -> openInstalledApp(app) },
+            onLongClick = { app -> showAppModeMenu(app) }
+        )
+        binding.rvYourApps.apply {
+            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
+            adapter = installedAppAdapter
+        }
+        refreshInstalledAppsUi(storage.getInstalledApps())
 
         heroCardAdapter = HeroCardAdapter(
             items = curatedTopPicks,
@@ -341,7 +403,7 @@ class MainActivity : AppCompatActivity() {
             items = bookmarks,
             themeManager = themeManager,
             onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
-            onLongClick = onRemoveBookmark,
+            onLongClick = onBookmarkLongClick,
             onAddClick = { showAddBookmarkDialog() }
         )
 
@@ -455,8 +517,8 @@ class MainActivity : AppCompatActivity() {
                     Uri.parse(url).host?.removePrefix("www.") ?: "Site"
                 }
                 val updated = storage.addBookmark(title, url)
-                heroCardAdapter.update(updated)
                 circleSiteAdapter.update(updated)
+                syncTvChannel()
                 Toast.makeText(this, "Added $title", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
@@ -485,6 +547,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvSectionSites.typeface = typeface
         binding.tvSectionTopPicks.setTextColor(textPrimary)
         binding.tvSectionTopPicks.typeface = typeface
+        binding.tvSectionApps.setTextColor(textPrimary)
+        binding.tvSectionApps.typeface = typeface
 
         listOf(
             binding.navForYou,
@@ -510,6 +574,7 @@ class MainActivity : AppCompatActivity() {
         }
         heroCardAdapter.notifyDataSetChanged()
         circleSiteAdapter.notifyDataSetChanged()
+        installedAppAdapter.notifyDataSetChanged()
 
         // Style floating toolbar to match design
         val toolbarBg = GradientDrawable().apply {
@@ -665,14 +730,277 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupCursorLayout() {
         binding.cursorLayout.targetWebViewProvider = {
-            val tab = tabs.getOrNull(activeTabIndex)
-            if (tab != null && !tab.isHome) tab.webView else null
+            val appWv = activeInstalledApp?.let { appWebViews[it.url] }
+            if (appWv != null) {
+                appWv
+            } else {
+                val tab = tabs.getOrNull(activeTabIndex)
+                if (tab != null && !tab.isHome) tab.webView else null
+            }
         }
         binding.cursorLayout.onTopEdgeReached = {
-            if (!activeTab().isHome) {
+            if (activeInstalledApp == null && !activeTab().isHome) {
                 showFloatingToolbar(focusSearch = false)
             }
         }
+    }
+
+    private fun installCurrentPageAsApp() {
+        val tab = activeTab()
+        val wv = tab.webView
+        if (tab.isHome || tab.url.isBlank() || wv == null) {
+            Toast.makeText(this, "Open a webpage first to install it as an app", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val extractIconJs = """
+            (function(){
+              try {
+                var apple = document.querySelector('link[rel*="apple-touch-icon"]');
+                if (apple && apple.href) return apple.href;
+                var icon = document.querySelector('link[rel="icon"], link[rel="shortcut icon"]');
+                if (icon && icon.href) return icon.href;
+                var mf = document.querySelector('link[rel="manifest"]');
+                if (mf && mf.href) return mf.href;
+              } catch(e) {}
+              return '';
+            })();
+        """.trimIndent()
+        wv.evaluateJavascript(extractIconJs) { raw ->
+            val cleaned = raw?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
+            if (cleaned != null && cleaned.endsWith(".json", ignoreCase = true)) {
+                // Fetch manifest JSON asynchronously to resolve icons[0].src
+                Thread {
+                    val resolved = fetchManifestIconUrl(cleaned)
+                    runOnUiThread {
+                        saveAndNotifyInstalledApp(tab.title, tab.url, resolved)
+                    }
+                }.start()
+            } else {
+                saveAndNotifyInstalledApp(tab.title, tab.url, cleaned)
+            }
+        }
+    }
+
+    private fun fetchManifestIconUrl(manifestUrl: String): String? {
+        return try {
+            val conn = (java.net.URL(manifestUrl).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 3500
+                readTimeout = 3500
+            }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val icons = org.json.JSONObject(text).optJSONArray("icons") ?: return null
+            if (icons.length() == 0) return null
+            val src = icons.getJSONObject(icons.length() - 1).optString("src", "")
+            if (src.isBlank()) null else java.net.URL(java.net.URL(manifestUrl), src).toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveAndNotifyInstalledApp(title: String, url: String, iconUrl: String?) {
+        val updated = storage.addInstalledApp(title, url, iconUrl)
+        refreshInstalledAppsUi(updated)
+        syncTvChannel()
+        Toast.makeText(this, "Installed \"$title\" as an app", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun refreshInstalledAppsUi(apps: List<InstalledApp>) {
+        installedAppAdapter.update(apps)
+        val vis = if (apps.isEmpty()) View.GONE else View.VISIBLE
+        binding.tvSectionApps.visibility = vis
+        binding.rvYourApps.visibility = vis
+    }
+
+    private fun openInstalledApp(app: InstalledApp) {
+        activeInstalledApp = app
+        toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+        binding.floatingToolbarWrap.visibility = View.GONE
+        binding.tvToolbarTooltip.visibility = View.GONE
+        binding.homeContainer.visibility = View.GONE
+        binding.progressBar.visibility = View.GONE
+
+        val wv = appWebViews.getOrPut(app.url) {
+            val profile = SiteProfileManager.resolveProfile(app.url)
+            val targetUrl = profile.redirectUrl ?: app.url
+            TvWebViewFactory.create(this).apply {
+                settings.userAgentString = profile.userAgent
+                webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                        val reqUrl = request?.url?.toString()
+                        if (adBlocker.shouldBlock(reqUrl)) {
+                            adBlocker.recordBlocked()
+                            runOnUiThread { refreshAdBlockBadge() }
+                            return adBlocker.emptyResponse()
+                        }
+                        return super.shouldInterceptRequest(view, request)
+                    }
+
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val nextUrl = request?.url?.toString() ?: return false
+                        if (view != null) {
+                            val nextProfile = SiteProfileManager.resolveProfile(nextUrl)
+                            if (view.settings.userAgentString != nextProfile.userAgent) {
+                                view.settings.userAgentString = nextProfile.userAgent
+                            }
+                            applyInputMode(nextProfile.inputMode)
+                            adBlocker.injectSiteAdBlockScriptlets(view, nextUrl)
+                        }
+                        return false
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        if (view != null && !url.isNullOrBlank()) {
+                            adBlocker.injectCosmeticFilters(view)
+                            adBlocker.injectSiteAdBlockScriptlets(view, url)
+                            SiteProfileManager.injectSiteOptimizations(view, url)
+                            extensionManager.injectMatchingExtensions(view, url)
+                            injectVideoLoadingOverlay(view)
+                        }
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun getDefaultVideoPoster(): Bitmap =
+                        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
+                    override fun onPermissionRequest(request: PermissionRequest?) {
+                        if (request == null) return
+                        val drmGranted = request.resources.filter {
+                            it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                        }.toTypedArray()
+                        runOnUiThread {
+                            if (drmGranted.isNotEmpty()) request.grant(drmGranted) else request.deny()
+                        }
+                    }
+                }
+                loadUrl(targetUrl)
+            }
+        }
+
+        applyInputMode(SiteProfileManager.resolveProfile(app.url).inputMode)
+        binding.webViewContainer.removeAllViews()
+        binding.webViewContainer.addView(wv)
+        wv.requestFocus()
+        binding.cursorLayout.invalidate()
+    }
+
+    private fun exitAppModeIfActive() {
+        if (activeInstalledApp == null) return
+        activeInstalledApp = null
+        binding.webViewContainer.removeAllViews()
+        binding.homeContainer.visibility = View.VISIBLE
+        binding.floatingToolbarWrap.visibility = View.GONE
+        binding.cursorLayout.invalidate()
+        binding.btnHomeSearch.requestFocus()
+    }
+
+    private fun showAppModeMenu(app: InstalledApp) {
+        val options = arrayOf("Reload", "Home", "Uninstall")
+        AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
+            .setTitle(app.title)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        if (activeInstalledApp?.url == app.url) {
+                            appWebViews[app.url]?.reload()
+                        } else {
+                            openInstalledApp(app)
+                        }
+                    }
+                    1 -> exitAppModeIfActive()
+                    2 -> {
+                        if (activeInstalledApp?.url == app.url) {
+                            exitAppModeIfActive()
+                        }
+                        appWebViews.remove(app.url)?.destroy()
+                        val updated = storage.removeInstalledApp(app.id)
+                        refreshInstalledAppsUi(updated)
+                        syncTvChannel()
+                        Toast.makeText(this, "Uninstalled ${app.title}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun injectVideoLoadingOverlay(view: WebView) {
+        val js = """
+            (function(){
+              if (window.__streamDeckVideoLoader) return;
+              window.__streamDeckVideoLoader = true;
+
+              var style = document.createElement('style');
+              style.textContent = '@keyframes sdtvSpin{to{transform:rotate(360deg)}}';
+              (document.head || document.documentElement).appendChild(style);
+
+              var wrap = document.createElement('div');
+              wrap.id = 'sdtv-video-loader';
+              wrap.style.cssText = 'position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:2147483646;pointer-events:none;background:rgba(0,0,0,0.35)';
+
+              var spinner = document.createElement('div');
+              spinner.style.cssText = 'width:52px;height:52px;border-radius:50%;border:4px solid rgba(255,255,255,0.22);border-top-color:#FFFFFF;animation:sdtvSpin 0.8s linear infinite';
+
+              var errBox = document.createElement('div');
+              errBox.style.cssText = 'display:none;flex-direction:column;align-items:center;gap:12px;padding:20px 28px;border-radius:18px;background:rgba(16,18,28,0.92);color:#F5F5F7;font-family:system-ui,sans-serif;pointer-events:auto';
+
+              var errMsg = document.createElement('div');
+              errMsg.textContent = "Couldn't load video";
+              errMsg.style.cssText = 'font-size:16px;font-weight:600';
+
+              var retryBtn = document.createElement('button');
+              retryBtn.textContent = 'Retry';
+              retryBtn.style.cssText = 'padding:8px 22px;border-radius:18px;border:0;background:#F5F5F7;color:#000;font-size:14px;font-weight:600;cursor:pointer';
+              retryBtn.addEventListener('click', function(){
+                errBox.style.display = 'none';
+                spinner.style.display = 'block';
+                wrap.style.display = 'flex';
+                wrap.style.pointerEvents = 'none';
+                var v = document.querySelector('video');
+                if (v) { try { v.load(); v.play(); } catch(e) {} }
+                else { location.reload(); }
+              });
+
+              errBox.appendChild(errMsg);
+              errBox.appendChild(retryBtn);
+              wrap.appendChild(spinner);
+              wrap.appendChild(errBox);
+              (document.body || document.documentElement).appendChild(wrap);
+
+              var timer = null;
+              function showSpinner() {
+                wrap.style.display = 'flex';
+                wrap.style.pointerEvents = 'none';
+                spinner.style.display = 'block';
+                errBox.style.display = 'none';
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(function() {
+                  spinner.style.display = 'none';
+                  errBox.style.display = 'flex';
+                  wrap.style.pointerEvents = 'auto';
+                  try { retryBtn.focus(); } catch(e) {}
+                }, 15000);
+              }
+              function hideSpinner() {
+                if (timer) { clearTimeout(timer); timer = null; }
+                wrap.style.display = 'none';
+                wrap.style.pointerEvents = 'none';
+                errBox.style.display = 'none';
+              }
+
+              ['loadstart','waiting','seeking'].forEach(function(ev){
+                document.addEventListener(ev, function(e){
+                  if (e.target && e.target.tagName === 'VIDEO') showSpinner();
+                }, true);
+              });
+              ['playing','canplay','seeked','pause','ended','error','emptied'].forEach(function(ev){
+                document.addEventListener(ev, function(e){
+                  if (e.target && e.target.tagName === 'VIDEO') hideSpinner();
+                }, true);
+              });
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
     }
 
     private fun activeTab(): BrowserTab = tabs[activeTabIndex]
@@ -847,11 +1175,15 @@ class MainActivity : AppCompatActivity() {
                     adBlocker.injectSiteAdBlockScriptlets(view, url)
                     SiteProfileManager.injectSiteOptimizations(view, url)
                     extensionManager.injectMatchingExtensions(view, url)
+                    injectVideoLoadingOverlay(view)
                 }
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun getDefaultVideoPoster(): Bitmap {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            }
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (tab == activeTab()) {
                     if (newProgress in 1..99) {
@@ -1238,25 +1570,31 @@ class MainActivity : AppCompatActivity() {
             scheduleToolbarAutoHide()
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
-            if (event.keyCode == KeyEvent.KEYCODE_MENU ||
-                event.keyCode == KeyEvent.KEYCODE_INFO ||
-                event.keyCode == KeyEvent.KEYCODE_GUIDE ||
-                event.keyCode == KeyEvent.KEYCODE_MEDIA_TOP_MENU
-            ) {
-                if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
-                    hideFloatingToolbar()
-                } else {
-                    showFloatingToolbar(focusSearch = false)
+            val app = activeInstalledApp
+            if (app != null) {
+                val isAppMenuKey = event.keyCode == KeyEvent.KEYCODE_MENU ||
+                    event.keyCode == KeyEvent.KEYCODE_INFO ||
+                    event.keyCode == KeyEvent.KEYCODE_GUIDE ||
+                    event.keyCode == KeyEvent.KEYCODE_MEDIA_TOP_MENU ||
+                    (event.keyCode == KeyEvent.KEYCODE_BACK && (event.isLongPress || event.repeatCount == 5))
+                if (isAppMenuKey) {
+                    showAppModeMenu(app)
+                    return true
                 }
-                return true
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.isLongPress) {
-                if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
-                    hideFloatingToolbar()
-                } else {
-                    showFloatingToolbar(focusSearch = false)
+            } else {
+                if (event.keyCode == KeyEvent.KEYCODE_MENU ||
+                    event.keyCode == KeyEvent.KEYCODE_INFO ||
+                    event.keyCode == KeyEvent.KEYCODE_GUIDE ||
+                    event.keyCode == KeyEvent.KEYCODE_MEDIA_TOP_MENU ||
+                    (event.keyCode == KeyEvent.KEYCODE_BACK && (event.isLongPress || event.repeatCount == 5))
+                ) {
+                    if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
+                        hideFloatingToolbar()
+                    } else {
+                        showFloatingToolbar(focusSearch = false)
+                    }
+                    return true
                 }
-                return true
             }
             val isEditingText = currentFocus is EditText
             val isCtrl = event.isCtrlPressed
@@ -1284,9 +1622,11 @@ class MainActivity : AppCompatActivity() {
 
         // Only route D-pad to active web mode when WebView itself has focus
         val currentFocusView = currentFocus
+        val appWv = activeInstalledApp?.let { appWebViews[it.url] }
         val tab = tabs.getOrNull(activeTabIndex)
-        if (tab != null && !tab.isHome && currentFocusView == tab.webView) {
-            val wv = tab.webView
+        val activeWv = appWv ?: if (tab != null && !tab.isHome) tab.webView else null
+        if (activeWv != null && currentFocusView == activeWv) {
+            val wv = activeWv
             if (event.action == KeyEvent.ACTION_DOWN && wv != null) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -1354,6 +1694,16 @@ class MainActivity : AppCompatActivity() {
             activeTab().webView?.webChromeClient?.onHideCustomView()
             return
         }
+        val app = activeInstalledApp
+        if (app != null) {
+            val wv = appWebViews[app.url]
+            if (wv != null && wv.canGoBack()) {
+                wv.goBack()
+            } else {
+                exitAppModeIfActive()
+            }
+            return
+        }
         val tab = activeTab()
         if (!tab.isHome && binding.floatingToolbarWrap.visibility == View.VISIBLE) {
             hideFloatingToolbar()
@@ -1374,6 +1724,8 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         phoneRemoteServer?.stop()
         binding.wvOnboarding.destroy()
+        appWebViews.values.forEach { it.destroy() }
+        appWebViews.clear()
         tabs.forEach { it.webView?.destroy() }
         super.onDestroy()
     }

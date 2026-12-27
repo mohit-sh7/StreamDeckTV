@@ -365,6 +365,32 @@
                             </LinearLayout>
                         </LinearLayout>
 
+                        <!-- Row 0 (conditional): Your apps (installed sites) -->
+                        <TextView
+                            android:id="@+id/tvSectionApps"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:layout_marginBottom="6dp"
+                            android:text="Your apps"
+                            android:textColor="@color/tv_text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvYourApps"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipChildren="false"
+                            android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false"
+                            android:paddingStart="4dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="4dp"
+                            android:paddingBottom="6dp"
+                            android:visibility="gone" />
+
                         <!-- Row 1: Your sites & bookmarks (glass logo cards + Add site) -->
                         <TextView
                             android:id="@+id/tvSectionSites"
@@ -544,6 +570,17 @@
                     android:padding="8dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_tb_bookmark" />
+
+                <ImageButton
+                    android:id="@+id/btnInstallApp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/toolbar_btn_bg"
+                    android:contentDescription="Install as app"
+                    android:focusable="true"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_tb_install" />
             </LinearLayout>
 
             <TextView
