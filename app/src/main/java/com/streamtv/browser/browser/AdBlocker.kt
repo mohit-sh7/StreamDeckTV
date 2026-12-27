@@ -1,0 +1,208 @@
+package com.streamtv.browser.browser
+
+import android.content.Context
+import android.net.Uri
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * EasyList-compatible ad, tracker, and popup blocker with cosmetic CSS element hiding.
+ */
+class AdBlocker(context: Context) {
+
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val customDomains = mutableSetOf<String>()
+    private val urlSubstrings = mutableSetOf<String>()
+    private val cosmeticSelectors = mutableSetOf<String>()
+    val blockedCount = AtomicInteger(0)
+
+    var isEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ENABLED, value).apply()
+
+    init {
+        val saved = prefs.getStringSet(KEY_CUSTOM_DOMAINS, emptySet()) ?: emptySet()
+        customDomains.addAll(saved.map { it.lowercase().trim() }.filter { it.isNotEmpty() })
+        val savedUrls = prefs.getStringSet(KEY_URL_RULES, emptySet()) ?: emptySet()
+        urlSubstrings.addAll(savedUrls.filter { it.isNotBlank() })
+        val savedCosmetic = prefs.getStringSet(KEY_COSMETIC_RULES, emptySet()) ?: emptySet()
+        cosmeticSelectors.addAll(savedCosmetic.filter { it.isNotBlank() })
+    }
+
+    fun getCustomDomains(): List<String> = customDomains.sorted()
+
+    fun addCustomDomain(domain: String) {
+        val clean = domain.lowercase().trim().removePrefix("www.")
+        if (clean.isNotEmpty()) {
+            customDomains.add(clean)
+            prefs.edit().putStringSet(KEY_CUSTOM_DOMAINS, customDomains.toSet()).apply()
+        }
+    }
+
+    fun removeCustomDomain(domain: String) {
+        customDomains.remove(domain.lowercase().trim())
+        prefs.edit().putStringSet(KEY_CUSTOM_DOMAINS, customDomains.toSet()).apply()
+    }
+
+    /**
+     * Parses EasyList-style filter rules (||domain^, ##css-selector, or URL substrings).
+     */
+    fun importEasyListRules(rawText: String): Int {
+        var added = 0
+        rawText.lineSequence().forEach { line ->
+            val rule = line.trim()
+            if (rule.isEmpty() || rule.startsWith("!") || rule.startsWith("[")) return@forEach
+            when {
+                rule.startsWith("##") -> {
+                    val sel = rule.removePrefix("##").trim()
+                    if (sel.isNotEmpty() && cosmeticSelectors.add(sel)) added++
+                }
+                rule.startsWith("||") -> {
+                    val host = rule.removePrefix("||")
+                        .substringBefore("^")
+                        .substringBefore("/")
+                        .substringBefore("$")
+                        .lowercase()
+                        .trim()
+                    if (host.contains('.') && customDomains.add(host)) added++
+                }
+                !rule.startsWith("@@") && rule.length >= 5 -> {
+                    val clean = rule.substringBefore("$").replace("*", "")
+                    if (clean.length >= 5 && urlSubstrings.add(clean.lowercase())) added++
+                }
+            }
+        }
+        prefs.edit()
+            .putStringSet(KEY_CUSTOM_DOMAINS, customDomains.toSet())
+            .putStringSet(KEY_URL_RULES, urlSubstrings.toSet())
+            .putStringSet(KEY_COSMETIC_RULES, cosmeticSelectors.toSet())
+            .apply()
+        return added
+    }
+
+    fun shouldBlock(url: String?): Boolean {
+        if (!isEnabled || url.isNullOrBlank()) return false
+        val lowerUrl = url.lowercase()
+        val host = Uri.parse(lowerUrl).host ?: return false
+        if (isHostBlocked(host)) return true
+        return DEFAULT_URL_PATTERNS.any { lowerUrl.contains(it) } ||
+            urlSubstrings.any { lowerUrl.contains(it) }
+    }
+
+    /**
+     * Hides common ad containers cosmetically inside the WebView.
+     */
+    fun injectCosmeticFilters(webView: WebView) {
+        if (!isEnabled) return
+        val allSelectors = DEFAULT_COSMETIC_SELECTORS + cosmeticSelectors
+        if (allSelectors.isEmpty()) return
+        val css = allSelectors.joinToString(",") + "{display:none!important;visibility:hidden!important;}"
+        val quoted = JSONObject.quote(css)
+        val js = "(function(){var s=document.getElementById('streamtv-adblock-css');" +
+            "if(!s){s=document.createElement('style');s.id='streamtv-adblock-css';" +
+            "s.textContent=$quoted;(document.head||document.documentElement).appendChild(s);}})();"
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun isHostBlocked(host: String): Boolean {
+        var current = host
+        while (current.contains('.')) {
+            if (DEFAULT_BLOCKED_HOSTS.contains(current) || customDomains.contains(current)) {
+                return true
+            }
+            val dotIndex = current.indexOf('.')
+            if (dotIndex == -1 || dotIndex + 1 >= current.length) break
+            current = current.substring(dotIndex + 1)
+        }
+        return false
+    }
+
+    fun recordBlocked() {
+        blockedCount.incrementAndGet()
+    }
+
+    fun resetCount() {
+        blockedCount.set(0)
+    }
+
+    fun emptyResponse(): WebResourceResponse =
+        WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+
+    companion object {
+        private const val PREFS_NAME = "streamtv_adblocker"
+        private const val KEY_ENABLED = "adblock_enabled"
+        private const val KEY_CUSTOM_DOMAINS = "custom_blocked_domains"
+        private const val KEY_URL_RULES = "easylist_url_rules"
+        private const val KEY_COSMETIC_RULES = "easylist_cosmetic_rules"
+
+        private val DEFAULT_URL_PATTERNS = listOf(
+            "/pagead/",
+            "/ads/vast",
+            "doubleclick.net/gampad",
+            "googlesyndication.com/pagead"
+        )
+
+        private val DEFAULT_COSMETIC_SELECTORS = listOf(
+            ".adsbygoogle",
+            "ins.adsbygoogle",
+            "[id^=\"google_ads_iframe\"]",
+            "[id^=\"div-gpt-ad\"]",
+            "[class*=\"ad-banner\"]",
+            "[class*=\"sponsored-ad\"]"
+        )
+
+        private val DEFAULT_BLOCKED_HOSTS = hashSetOf(
+            "doubleclick.net",
+            "googlesyndication.com",
+            "googleadservices.com",
+            "googletagservices.com",
+            "google-analytics.com",
+            "adservice.google.com",
+            "pagead2.googlesyndication.com",
+            "tpc.googlesyndication.com",
+            "adnxs.com",
+            "adsrvr.org",
+            "advertising.com",
+            "amazon-adsystem.com",
+            "taboola.com",
+            "outbrain.com",
+            "criteo.com",
+            "criteo.net",
+            "pubmatic.com",
+            "rubiconproject.com",
+            "openx.net",
+            "casalemedia.com",
+            "indexexchange.com",
+            "moatads.com",
+            "scorecardresearch.com",
+            "quantserve.com",
+            "chartbeat.net",
+            "popads.net",
+            "popcash.net",
+            "propellerads.com",
+            "adsterra.com",
+            "exoclick.com",
+            "juicyads.com",
+            "trafficjunky.net",
+            "revcontent.com",
+            "mgid.com",
+            "zemanta.com",
+            "sharethrough.com",
+            "bidswitch.net",
+            "smartadserver.com",
+            "yieldmo.com",
+            "33across.com",
+            "triplelift.com",
+            "media.net",
+            "zedo.com",
+            "adroll.com",
+            "hotjar.com",
+            "mixpanel.com",
+            "segment.io",
+            "omtrdc.net"
+        )
+    }
+}

@@ -1,0 +1,230 @@
+package com.streamtv.browser.browser
+
+import android.net.Uri
+import android.webkit.WebView
+
+/**
+ * Per-site optimization profiles for Android TV.
+ * Configures the ideal User-Agent, input mode (Native D-Pad vs Spatial D-Pad vs Cursor),
+ * and injects TV-friendly spatial navigation & media-key scripts for streaming sites.
+ */
+object SiteProfileManager {
+
+    enum class InputMode {
+        NATIVE_DPAD,   // Site natively handles arrow keys (e.g. youtube.com/tv, app.plex.tv)
+        SPATIAL_DPAD,  // Injects spatial card-to-card D-pad navigation (e.g. hotstar.com, twitch.tv)
+        CURSOR         // Virtual mouse cursor for general desktop websites
+    }
+
+    data class SiteProfile(
+        val name: String,
+        val userAgent: String,
+        val inputMode: InputMode,
+        val redirectUrl: String? = null,
+        val extraCss: String = "",
+        val extraJs: String = ""
+    )
+
+    const val SMART_TV_USER_AGENT =
+        "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 TV Safari/537.36"
+
+    const val DESKTOP_USER_AGENT = TvWebViewFactory.DESKTOP_USER_AGENT
+
+    fun resolveProfile(url: String?): SiteProfile {
+        val host = url?.let { Uri.parse(it).host?.lowercase() } ?: ""
+        val path = url?.let { Uri.parse(it).path?.lowercase() } ?: ""
+
+        return when {
+            host.contains("youtube.com") -> {
+                val isTvPath = path.startsWith("/tv")
+                SiteProfile(
+                    name = "YouTube TV",
+                    userAgent = SMART_TV_USER_AGENT,
+                    inputMode = InputMode.NATIVE_DPAD,
+                    redirectUrl = if (!isTvPath && (path.isEmpty() || path == "/")) {
+                        "https://www.youtube.com/tv"
+                    } else null
+                )
+            }
+
+            host.contains("hotstar.com") -> SiteProfile(
+                name = "Hotstar TV",
+                userAgent = DESKTOP_USER_AGENT,
+                inputMode = InputMode.SPATIAL_DPAD,
+                extraCss = """
+                    /* Hide mobile app download banners & clutter on TV */
+                    [class*="app-download"], [class*="AppDownload"], [data-testid*="banner-app"] {
+                        display: none !important;
+                    }
+                    body { overflow-x: hidden !important; }
+                """.trimIndent(),
+                extraJs = """
+                    // Ensure video elements can autoplay and stay crisp on TV
+                    document.querySelectorAll('video').forEach(function(v){
+                        v.setAttribute('playsinline', 'true');
+                    });
+                """.trimIndent()
+            )
+
+            host.contains("jiocinema.com") || host.contains("sonyliv.com") || host.contains("zee5.com") -> SiteProfile(
+                name = "Streaming TV",
+                userAgent = DESKTOP_USER_AGENT,
+                inputMode = InputMode.SPATIAL_DPAD
+            )
+
+            host.contains("twitch.tv") || host.contains("plex.tv") -> SiteProfile(
+                name = "Media TV",
+                userAgent = DESKTOP_USER_AGENT,
+                inputMode = if (host.contains("plex.tv")) InputMode.NATIVE_DPAD else InputMode.SPATIAL_DPAD
+            )
+
+            else -> SiteProfile(
+                name = "Desktop Web",
+                userAgent = DESKTOP_USER_AGENT,
+                inputMode = InputMode.CURSOR
+            )
+        }
+    }
+
+    /**
+     * Injects universal TV Spatial D-Pad navigation and HTML5 video remote shortcuts
+     * for sites in [InputMode.SPATIAL_DPAD] (such as Hotstar, JioCinema, Twitch).
+     */
+    fun injectSiteOptimizations(webView: WebView, url: String?) {
+        val profile = resolveProfile(url)
+        if (profile.inputMode == InputMode.CURSOR) return
+
+        val sb = StringBuilder()
+        sb.append("(function(){if(window.__streamTvOpt)return;window.__streamTvOpt=true;")
+
+        if (profile.extraCss.isNotBlank()) {
+            val safeCss = org.json.JSONObject.quote(profile.extraCss)
+            sb.append(
+                "var st=document.createElement('style');st.textContent=$safeCss;" +
+                    "(document.head||document.documentElement).appendChild(st);"
+            )
+        }
+
+        if (profile.inputMode == InputMode.SPATIAL_DPAD) {
+            sb.append(SPATIAL_NAV_JS)
+        }
+
+        if (profile.extraJs.isNotBlank()) {
+            sb.append("try{${profile.extraJs}}catch(e){}")
+        }
+
+        sb.append("})();")
+        webView.evaluateJavascript(sb.toString(), null)
+    }
+
+    /**
+     * Dispatches a directional/action command into the page's spatial nav or video player.
+     */
+    fun dispatchSpatialKey(webView: WebView, direction: String) {
+        webView.evaluateJavascript(
+            "if(window.__streamTvMove){window.__streamTvMove('$direction');}",
+            null
+        )
+    }
+
+    fun dispatchMediaSeek(webView: WebView, secondsDelta: Int) {
+        webView.evaluateJavascript(
+            "(function(){var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime+$secondsDelta);}})();",
+            null
+        )
+    }
+
+    fun dispatchPlayPause(webView: WebView) {
+        webView.evaluateJavascript(
+            "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();",
+            null
+        )
+    }
+
+    private val SPATIAL_NAV_JS = """
+        var focusStyle = document.createElement('style');
+        focusStyle.textContent = '.streamtv-focus { outline: 4px solid #00D4FF !important; outline-offset: 3px !important; box-shadow: 0 0 18px rgba(0,212,255,0.85) !important; transform: scale(1.03); transition: transform 0.12s ease; z-index: 9999 !important; }';
+        (document.head || document.documentElement).appendChild(focusStyle);
+
+        var currentEl = null;
+
+        function getFocusables() {
+            var list = Array.prototype.slice.call(document.querySelectorAll(
+                'a[href], button, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"]), input, select, video'
+            ));
+            return list.filter(function(el) {
+                var r = el.getBoundingClientRect();
+                return r.width > 12 && r.height > 12 && r.bottom >= 0 && r.right >= 0 &&
+                       el.offsetParent !== null;
+            });
+        }
+
+        function setFocus(el) {
+            if (currentEl) currentEl.classList.remove('streamtv-focus');
+            currentEl = el;
+            if (currentEl) {
+                currentEl.classList.add('streamtv-focus');
+                try { currentEl.focus({ preventScroll: true }); } catch(e) {}
+                currentEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            }
+        }
+
+        window.__streamTvMove = function(dir) {
+            if (dir === 'ENTER') {
+                if (currentEl) {
+                    currentEl.click();
+                } else {
+                    var v = document.querySelector('video');
+                    if (v) { if (v.paused) v.play(); else v.pause(); }
+                }
+                return;
+            }
+            var items = getFocusables();
+            if (!items.length) return;
+            if (!currentEl || !document.contains(currentEl)) {
+                setFocus(items[0]);
+                return;
+            }
+            var cur = currentEl.getBoundingClientRect();
+            var cx = cur.left + cur.width / 2;
+            var cy = cur.top + cur.height / 2;
+
+            var best = null;
+            var bestScore = Infinity;
+
+            for (var i = 0; i < items.length; i++) {
+                var el = items[i];
+                if (el === currentEl) continue;
+                var r = el.getBoundingClientRect();
+                var ex = r.left + r.width / 2;
+                var ey = r.top + r.height / 2;
+                var dx = ex - cx;
+                var dy = ey - cy;
+
+                var valid = false;
+                var primary = 0;
+                var secondary = 0;
+                if (dir === 'RIGHT' && dx > 10) { valid = true; primary = dx; secondary = Math.abs(dy); }
+                else if (dir === 'LEFT' && dx < -10) { valid = true; primary = -dx; secondary = Math.abs(dy); }
+                else if (dir === 'DOWN' && dy > 10) { valid = true; primary = dy; secondary = Math.abs(dx); }
+                else if (dir === 'UP' && dy < -10) { valid = true; primary = -dy; secondary = Math.abs(dx); }
+
+                if (valid) {
+                    var score = primary + secondary * 2.5;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = el;
+                    }
+                }
+            }
+
+            if (best) {
+                setFocus(best);
+            } else if (dir === 'DOWN') {
+                window.scrollBy({ top: 320, behavior: 'smooth' });
+            } else if (dir === 'UP') {
+                window.scrollBy({ top: -320, behavior: 'smooth' });
+            }
+        };
+    """.trimIndent()
+}

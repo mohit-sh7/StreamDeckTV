@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/tv_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- TV Top Navigation & Control Bar -->
+        <LinearLayout
+            android:id="@+id/topToolbar"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:background="@color/tv_surface"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <TextView
+                android:id="@+id/btnBack"
+                style="@style/TvToolbarButton"
+                android:text="◀" />
+
+            <TextView
+                android:id="@+id/btnForward"
+                style="@style/TvToolbarButton"
+                android:text="▶" />
+
+            <TextView
+                android:id="@+id/btnReload"
+                style="@style/TvToolbarButton"
+                android:text="↻" />
+
+            <TextView
+                android:id="@+id/btnHome"
+                style="@style/TvToolbarButton"
+                android:text="⌂" />
+
+            <EditText
+                android:id="@+id/etUrl"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/tv_focus_bg"
+                android:hint="@string/url_hint"
+                android:imeOptions="actionGo"
+                android:inputType="textUri"
+                android:maxLines="1"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:textColor="@color/tv_text_primary"
+                android:textColorHint="@color/tv_text_secondary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/btnVoice"
+                style="@style/TvToolbarButton"
+                android:text="🎤" />
+
+            <TextView
+                android:id="@+id/btnPlayNative"
+                style="@style/TvToolbarButton"
+                android:text="▶ HD"
+                android:textColor="@color/tv_accent"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/btnBookmarkPage"
+                style="@style/TvToolbarButton"
+                android:text="★" />
+
+            <TextView
+                android:id="@+id/btnCursorMode"
+                style="@style/TvToolbarButton"
+                android:text="Mode: Cursor" />
+
+            <TextView
+                android:id="@+id/btnAdBlock"
+                style="@style/TvToolbarButton"
+                android:text="AdBlock: 0" />
+
+            <TextView
+                android:id="@+id/btnTabs"
+                style="@style/TvToolbarButton"
+                android:text="Tabs (1)" />
+
+            <TextView
+                android:id="@+id/btnExtensions"
+                style="@style/TvToolbarButton"
+                android:text="Ext" />
+
+            <TextView
+                android:id="@+id/btnPhoneRemote"
+                style="@style/TvToolbarButton"
+                android:text="QR" />
+
+            <TextView
+                android:id="@+id/btnHistory"
+                style="@style/TvToolbarButton"
+                android:layout_marginEnd="0dp"
+                android:text="History" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progressTint="@color/tv_accent"
+            android:visibility="gone" />
+
+        <!-- Main Content Area: Virtual Cursor + WebView + TV Home -->
+        <com.streamtv.browser.browser.TvCursorLayout
+            android:id="@+id/cursorLayout"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <FrameLayout
+                android:id="@+id/webViewContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ScrollView
+                android:id="@+id/homeContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/tv_bg"
+                android:fillViewport="true"
+                android:padding="32dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/home_title"
+                        android:textColor="@color/tv_accent"
+                        android:textSize="34sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/home_subtitle"
+                        android:textColor="@color/tv_text_secondary"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/hint_remote"
+                        android:textColor="#64748B"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="28dp"
+                        android:layout_marginBottom="14dp"
+                        android:text="@string/quick_launch"
+                        android:textColor="@color/tv_text_primary"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvBookmarks"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:nestedScrollingEnabled="false" />
+                </LinearLayout>
+            </ScrollView>
+        </com.streamtv.browser.browser.TvCursorLayout>
+    </LinearLayout>
+
+    <!-- Fullscreen HTML5 Video Container -->
+    <FrameLayout
+        android:id="@+id/fullscreenVideoContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:visibility="gone" />
+</FrameLayout>

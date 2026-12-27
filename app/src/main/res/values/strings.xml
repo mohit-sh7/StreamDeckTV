@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StreamTV Browser</string>
+    <string name="url_hint">Search or enter website URL…</string>
+    <string name="home_title">StreamTV</string>
+    <string name="home_subtitle">10-Foot Android TV Browser • Cursor • AdBlock • Extensions</string>
+    <string name="quick_launch">Quick Launch &amp; Bookmarks</string>
+    <string name="recent_history">Recent History</string>
+    <string name="hint_remote">Tip: Press MENU on remote to toggle toolbar • D-pad moves cursor</string>
+</resources>
