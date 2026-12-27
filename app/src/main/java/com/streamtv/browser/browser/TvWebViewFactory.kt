@@ -18,13 +18,14 @@ object TvWebViewFactory {
     @SuppressLint("SetJavaScriptEnabled")
     fun create(context: Context, useDesktopUa: Boolean = true): WebView {
         return WebView(context).apply {
+            val webView = this
             setBackgroundColor(Color.parseColor("#0E1117"))
             isFocusable = true
             isFocusableInTouchMode = true
 
             CookieManager.getInstance().apply {
                 setAcceptCookie(true)
-                setAcceptThirdPartyCookies(this@apply, true)
+                setAcceptThirdPartyCookies(webView, true)
             }
 
             settings.apply {
