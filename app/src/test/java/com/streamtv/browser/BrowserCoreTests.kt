@@ -49,4 +49,14 @@ class BrowserCoreTests {
         assertTrue(AdBlockRules.isHostBlocked("doubleclick.net", parsed.domains))
         assertFalse(AdBlockRules.isHostBlocked("youtube.com", parsed.domains))
     }
+
+    @Test
+    fun `youtube ad requests are detected without blocking normal video playback`() {
+        assertTrue(AdBlockRules.isYouTubeAdRequest("https://www.youtube.com/api/stats/ads?v=123"))
+        assertTrue(AdBlockRules.isYouTubeAdRequest("https://www.youtube.com/get_midroll_info?v=123"))
+        assertTrue(AdBlockRules.isYouTubeAdRequest("https://rr1---sn.googlevideo.com/videoplayback?itag=18&oad=1"))
+        assertTrue(AdBlockRules.isYouTubeAdRequest("https://rr1---sn.googlevideo.com/videoplayback?ctier=l&itag=22"))
+        assertFalse(AdBlockRules.isYouTubeAdRequest("https://rr1---sn.googlevideo.com/videoplayback?itag=137&mime=video%2Fmp4"))
+        assertFalse(AdBlockRules.isYouTubeAdRequest("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+    }
 }
