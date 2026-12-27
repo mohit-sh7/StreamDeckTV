@@ -107,19 +107,6 @@ class AdBlocker(context: Context) {
         webView.evaluateJavascript(js, null)
     }
 
-    private fun isHostBlocked(host: String): Boolean {
-        var current = host
-        while (current.contains('.')) {
-            if (DEFAULT_BLOCKED_HOSTS.contains(current) || customDomains.contains(current)) {
-                return true
-            }
-            val dotIndex = current.indexOf('.')
-            if (dotIndex == -1 || dotIndex + 1 >= current.length) break
-            current = current.substring(dotIndex + 1)
-        }
-        return false
-    }
-
     fun recordBlocked() {
         blockedCount.incrementAndGet()
     }

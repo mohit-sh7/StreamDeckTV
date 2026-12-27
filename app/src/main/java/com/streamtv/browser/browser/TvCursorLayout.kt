@@ -157,6 +157,10 @@ class TvCursorLayout @JvmOverloads constructor(
                 webView.scrollBy(0, (dy * 2.2f).toInt().coerceAtLeast(18))
             } else if (cursorY <= edgeMargin && prevY <= edgeMargin && dy < 0f && webView.scrollY > 0) {
                 webView.scrollBy(0, (dy * 2.2f).toInt().coerceAtMost(-18))
+            } else if (cursorY <= 2f && dy < 0f && webView.scrollY == 0) {
+                activeDirections.clear()
+                handler.removeCallbacks(moveRunnable)
+                onTopEdgeReached?.invoke()
             }
         }
         invalidate()

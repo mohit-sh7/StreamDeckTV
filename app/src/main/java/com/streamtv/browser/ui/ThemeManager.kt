@@ -3,10 +3,17 @@ package com.streamtv.browser.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.StateListDrawable
+import android.graphics.drawable.shapes.RectShape
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -160,7 +167,20 @@ class ThemeManager(context: Context) {
         if (theme.isLight) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
         else android.R.style.Theme_DeviceDefault_Dialog_Alert
 
-    fun createBackgroundDrawable(theme: UiTheme): GradientDrawable {
+    fun createBackgroundDrawable(theme: UiTheme, density: Float = 1f): Drawable {
+        if (theme == UiTheme.DOT_STYLE) {
+            val step = (16f * density).toInt().coerceAtLeast(12)
+            val tile = Bitmap.createBitmap(step, step, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(tile)
+            canvas.drawColor(Color.BLACK)
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#2A2A2D")
+            }
+            canvas.drawCircle(step / 2f, step / 2f, (1.4f * density).coerceAtLeast(1.5f), dotPaint)
+            return ShapeDrawable(RectShape()).apply {
+                paint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
+        }
         val colors = when (theme) {
             UiTheme.SOFT_DARK -> intArrayOf(
                 Color.parseColor("#03060F"),

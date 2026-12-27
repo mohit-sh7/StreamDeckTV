@@ -3,9 +3,11 @@ package com.streamtv.browser.tv
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.tvprovider.media.tv.Channel
 import androidx.tvprovider.media.tv.ChannelLogoUtils
 import androidx.tvprovider.media.tv.PreviewProgram
@@ -93,8 +95,13 @@ object TvChannelHelper {
         if (channelId > 0L) {
             prefs.edit().putLong(KEY_CHANNEL_ID, channelId).apply()
             try {
-                val logo = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
-                if (logo != null) {
+                val drawable = ContextCompat.getDrawable(context, R.drawable.ic_streamdeck_logo)
+                    ?: ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
+                if (drawable != null) {
+                    val logo = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(logo)
+                    drawable.setBounds(0, 0, canvas.width, canvas.height)
+                    drawable.draw(canvas)
                     ChannelLogoUtils.storeChannelLogo(context, channelId, logo)
                 }
             } catch (_: Throwable) {
@@ -135,6 +142,7 @@ object TvChannelHelper {
         val builder = PreviewProgram.Builder()
             .setChannelId(channelId)
             .setType(TvContractCompat.PreviewPrograms.TYPE_CLIP)
+            .setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_1_1)
             .setTitle(title)
             .setDescription(if (isApp) "Installed App • $host" else host.ifBlank { url })
             .setIntent(explicitIntent)
