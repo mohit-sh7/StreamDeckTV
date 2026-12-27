@@ -267,7 +267,7 @@ class AdBlocker(context: Context) {
                   var player = document.querySelector('.html5-video-player');
                   var video = document.querySelector('video');
                   if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) {
-                    if (video) {
+                    if (video && video.readyState >= 2) {
                       video.muted = true;
                       if (isFinite(video.duration) && video.duration > 0) {
                         video.currentTime = video.duration;

@@ -59,11 +59,7 @@ internal object AdBlockRules {
             }
         }
         if (lowerUrl.contains("googlevideo.com/videoplayback")) {
-            if (lowerUrl.contains("&oad=") ||
-                lowerUrl.contains("?oad=") ||
-                lowerUrl.contains("&ctier=l") ||
-                lowerUrl.contains("&adformat=")
-            ) {
+            if (lowerUrl.contains("&adformat=") || lowerUrl.contains("?adformat=")) {
                 return true
             }
         }
