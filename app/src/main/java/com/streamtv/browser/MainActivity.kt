@@ -29,18 +29,21 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.streamtv.browser.browser.AdBlocker
 import com.streamtv.browser.browser.SiteProfileManager
 import com.streamtv.browser.browser.TvWebViewFactory
 import com.streamtv.browser.data.BrowserStorage
 import com.streamtv.browser.databinding.ActivityMainBinding
 import com.streamtv.browser.extensions.ExtensionManager
+import com.streamtv.browser.model.Bookmark
 import com.streamtv.browser.model.BrowserTab
 import com.streamtv.browser.player.NativePlayerActivity
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
-import com.streamtv.browser.ui.BookmarkAdapter
+import com.streamtv.browser.ui.CircleSiteAdapter
+import com.streamtv.browser.ui.HeroCardAdapter
+import com.streamtv.browser.ui.ThemeManager
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -50,7 +53,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var storage: BrowserStorage
     private lateinit var adBlocker: AdBlocker
     private lateinit var extensionManager: ExtensionManager
-    private lateinit var bookmarkAdapter: BookmarkAdapter
+    private lateinit var themeManager: ThemeManager
+    private lateinit var heroCardAdapter: HeroCardAdapter
+    private lateinit var circleSiteAdapter: CircleSiteAdapter
+
+    private var featuredBookmark: Bookmark? = null
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
@@ -80,13 +87,18 @@ class MainActivity : AppCompatActivity() {
         storage = BrowserStorage(this)
         adBlocker = AdBlocker(this)
         extensionManager = ExtensionManager(this)
+        themeManager = ThemeManager(this)
 
         setupToolbar()
         setupHomeGrid()
         setupCursorLayout()
+        applyThemeAndWallpaper()
         createNewTab(openHome = true)
 
         handleIntentUrl(intent)
+        if (!themeManager.onboardingCompleted) {
+            showOnboardingTour()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -152,7 +164,8 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Open a webpage first to bookmark it", Toast.LENGTH_SHORT).show()
             } else {
                 val updated = storage.addBookmark(tab.title, tab.url)
-                bookmarkAdapter.update(updated)
+                heroCardAdapter.update(updated)
+                circleSiteAdapter.update(updated)
                 Toast.makeText(this, "Bookmarked: ${tab.title}", Toast.LENGTH_SHORT).show()
             }
         }
@@ -183,23 +196,214 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupHomeGrid() {
-        bookmarkAdapter = BookmarkAdapter(
-            items = storage.getBookmarks(),
+        val bookmarks = storage.getBookmarks()
+        featuredBookmark = bookmarks.firstOrNull()
+        updateHeroSection(featuredBookmark)
+
+        val onRemoveBookmark: (Bookmark) -> Unit = { bookmark ->
+            AlertDialog.Builder(this)
+                .setTitle("Remove Bookmark")
+                .setMessage("Remove \"${bookmark.title}\" from bookmarks?")
+                .setPositiveButton("Remove") { _, _ ->
+                    val updated = storage.removeBookmark(bookmark.id)
+                    heroCardAdapter.update(updated)
+                    circleSiteAdapter.update(updated)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        heroCardAdapter = HeroCardAdapter(
+            items = bookmarks,
             onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
-            onLongClick = { bookmark ->
-                AlertDialog.Builder(this)
-                    .setTitle("Remove Bookmark")
-                    .setMessage("Remove \"${bookmark.title}\" from Quick Launch?")
-                    .setPositiveButton("Remove") { _, _ ->
-                        bookmarkAdapter.update(storage.removeBookmark(bookmark.id))
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
+            onFocusChanged = { bookmark ->
+                featuredBookmark = bookmark
+                updateHeroSection(bookmark)
+            },
+            onLongClick = onRemoveBookmark
         )
-        binding.rvBookmarks.apply {
-            layoutManager = GridLayoutManager(this@MainActivity, 3)
-            adapter = bookmarkAdapter
+        circleSiteAdapter = CircleSiteAdapter(
+            items = bookmarks,
+            onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
+            onLongClick = onRemoveBookmark
+        )
+
+        binding.rvTopPicks.apply {
+            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
+            adapter = heroCardAdapter
+        }
+        binding.rvCircleSites.apply {
+            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
+            adapter = circleSiteAdapter
+        }
+
+        binding.navForYou.setOnClickListener {
+            heroCardAdapter.update(storage.getBookmarks())
+        }
+        binding.navStreaming.setOnClickListener {
+            val streaming = storage.getBookmarks().filter {
+                it.url.contains("youtube") || it.url.contains("hotstar") ||
+                    it.url.contains("plex") || it.url.contains("twitch")
+            }
+            heroCardAdapter.update(if (streaming.isNotEmpty()) streaming else storage.getBookmarks())
+        }
+        binding.navGoogle.setOnClickListener {
+            loadUrlInActiveTab("https://www.google.com")
+        }
+        binding.btnHomeSearch.setOnClickListener {
+            binding.topToolbar.visibility = View.VISIBLE
+            binding.etUrl.requestFocus()
+        }
+        binding.btnHomeTheme.setOnClickListener {
+            showThemeAndWallpaperDialog()
+        }
+        binding.btnHomeTour.setOnClickListener {
+            showOnboardingTour()
+        }
+        binding.btnHeroOpen.setOnClickListener {
+            val target = featuredBookmark?.url ?: "https://www.youtube.com/tv"
+            loadUrlInActiveTab(target)
+        }
+        binding.btnHeroSearch.setOnClickListener {
+            binding.topToolbar.visibility = View.VISIBLE
+            binding.etUrl.requestFocus()
+        }
+    }
+
+    private fun updateHeroSection(bookmark: Bookmark?) {
+        if (bookmark == null) return
+        binding.tvHeroBadge.text = "FEATURED ON STREAMDECKTV • ${themeManager.currentTheme.label.uppercase()}"
+        binding.tvHeroTitle.text = bookmark.title
+        binding.tvHeroSubtitle.text = "Open ${bookmark.url} with TV D-pad navigation, ad blocking, and Google Search."
+    }
+
+    private fun applyThemeAndWallpaper() {
+        val theme = themeManager.currentTheme
+        val pillBg = when (theme) {
+            ThemeManager.UiTheme.GLASS_IOS -> R.drawable.glass_pill_bg
+            ThemeManager.UiTheme.NOTHING_OS -> R.drawable.nothing_pill_bg
+            ThemeManager.UiTheme.GOOGLE_TV -> R.drawable.gtv_pill_bg
+        }
+        listOf(
+            binding.navForYou,
+            binding.navStreaming,
+            binding.navGoogle,
+            binding.btnHomeSearch,
+            binding.btnHomeTheme,
+            binding.btnHomeTour,
+            binding.btnHeroOpen,
+            binding.btnHeroSearch
+        ).forEach { it.setBackgroundResource(pillBg) }
+
+        val accentColor = if (theme == ThemeManager.UiTheme.NOTHING_OS) {
+            android.graphics.Color.parseColor("#FF2D2D")
+        } else {
+            getColor(R.color.tv_accent)
+        }
+        binding.tvHeroBadge.setTextColor(accentColor)
+        updateHeroSection(featuredBookmark)
+
+        val preset = themeManager.currentWallpaper
+        binding.ivHomeWallpaper.setImageDrawable(themeManager.createGradientDrawable(preset))
+        if (preset == ThemeManager.WallpaperPreset.BING_DAILY) {
+            themeManager.fetchBingDailyWallpaper { bmp ->
+                if (bmp != null) {
+                    runOnUiThread { binding.ivHomeWallpaper.setImageBitmap(bmp) }
+                }
+            }
+        }
+    }
+
+    private fun showThemeAndWallpaperDialog() {
+        val themes = ThemeManager.UiTheme.values()
+        val themeLabels = themes.map {
+            val mark = if (it == themeManager.currentTheme) "● " else ""
+            "$mark${it.label} — ${it.description}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Appearance: Theme & Wallpaper")
+            .setItems(themeLabels) { _, which ->
+                themeManager.currentTheme = themes[which]
+                applyThemeAndWallpaper()
+                Toast.makeText(this, "Theme: ${themes[which].label}", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Change Wallpaper") { _, _ ->
+                showWallpaperPickerDialog()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showWallpaperPickerDialog() {
+        val presets = ThemeManager.WallpaperPreset.values()
+        val labels = presets.map {
+            val mark = if (it == themeManager.currentWallpaper) "● " else ""
+            "$mark${it.label}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Choose Home Wallpaper")
+            .setItems(labels) { _, which ->
+                themeManager.currentWallpaper = presets[which]
+                applyThemeAndWallpaper()
+                Toast.makeText(this, "Wallpaper: ${presets[which].label}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Back", null)
+            .show()
+    }
+
+    private fun showOnboardingTour() {
+        var step = 0
+        val steps = listOf(
+            Triple(
+                "WELCOME • STEP 1 OF 4",
+                "Welcome to StreamDeckTV",
+                "A fast 10-foot TV browser built for Google TV, Android TV remotes, and keyboards.\n\nUse Arrow keys + Enter (or your TV D-pad) to move between rows, pills, and bookmarks."
+            ),
+            Triple(
+                "GOOGLE SEARCH • STEP 2 OF 4",
+                "Search & Keyboard Shortcuts",
+                "Google is your primary search engine. Press '/' or Ctrl+L anytime to jump to the search bar, or click the Mic button for voice search.\n\nTip: Click 'QR' in the toolbar to type from your phone."
+            ),
+            Triple(
+                "GLASS & NOTHING UI • STEP 3 OF 4",
+                "Themes & Live Wallpapers",
+                "Personalize your home screen under '⚙ Themes':\n• Glass UI (iPhone frosted translucent style)\n• Nothing UI (Monochrome + Nothing Red)\n• Google TV Cinematic\n• Bing Daily Wallpaper or Color Gradients"
+            ),
+            Triple(
+                "TV MODES • STEP 4 OF 4",
+                "Optimized for Streaming Sites",
+                "YouTube automatically opens YouTube TV with native D-pad controls. Hotstar, Twitch, and JioCinema use Spatial D-pad focus.\n\nClick '▶ HD' when a stream is detected to play in native ExoPlayer."
+            )
+        )
+
+        fun renderStep() {
+            val (badge, title, body) = steps[step]
+            binding.tvOnboardStep.text = badge
+            binding.tvOnboardTitle.text = title
+            binding.tvOnboardBody.text = body
+            binding.btnOnboardNext.text = if (step == steps.lastIndex) "Get Started ✓" else "Next →"
+        }
+
+        binding.onboardingOverlay.visibility = View.VISIBLE
+        renderStep()
+        binding.btnOnboardNext.requestFocus()
+
+        binding.btnOnboardSkip.setOnClickListener {
+            themeManager.onboardingCompleted = true
+            binding.onboardingOverlay.visibility = View.GONE
+            binding.rvTopPicks.requestFocus()
+        }
+        binding.btnOnboardNext.setOnClickListener {
+            if (step < steps.lastIndex) {
+                step++
+                renderStep()
+            } else {
+                themeManager.onboardingCompleted = true
+                binding.onboardingOverlay.visibility = View.GONE
+                binding.rvTopPicks.requestFocus()
+            }
         }
     }
 
@@ -737,10 +941,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_MENU) {
-            binding.topToolbar.visibility =
-                if (binding.topToolbar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            return true
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+                binding.topToolbar.visibility =
+                    if (binding.topToolbar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                return true
+            }
+            val isEditingText = currentFocus is EditText
+            val isCtrl = event.isCtrlPressed
+            if ((event.keyCode == KeyEvent.KEYCODE_SLASH && !isEditingText) ||
+                (isCtrl && event.keyCode == KeyEvent.KEYCODE_L)
+            ) {
+                binding.topToolbar.visibility = View.VISIBLE
+                binding.etUrl.requestFocus()
+                binding.etUrl.selectAll()
+                return true
+            }
+            if (isCtrl && event.keyCode == KeyEvent.KEYCODE_T) {
+                createNewTab(openHome = true)
+                return true
+            }
+            if (isCtrl && event.keyCode == KeyEvent.KEYCODE_W) {
+                if (tabs.size > 1) {
+                    tabs.removeAt(activeTabIndex).webView?.destroy()
+                    switchToTab((activeTabIndex - 1).coerceAtLeast(0))
+                } else {
+                    showHomeInActiveTab()
+                }
+                return true
+            }
         }
 
         // Only route D-pad to active web mode when WebView itself has focus
