@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -299,6 +300,27 @@ class MainActivity : AppCompatActivity() {
         val webView = TvWebViewFactory.create(this, useDesktopUa = true)
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val nextUrl = request?.url?.toString() ?: return false
+                if (request.isForMainFrame && (nextUrl.startsWith("http://") || nextUrl.startsWith("https://"))) {
+                    val profile = SiteProfileManager.resolveProfile(nextUrl)
+                    if (view != null && view.settings.userAgentString != profile.userAgent) {
+                        view.settings.userAgentString = profile.userAgent
+                    }
+                    if (tab == activeTab()) {
+                        applyInputMode(profile.inputMode)
+                    }
+                    if (profile.redirectUrl != null && profile.redirectUrl != nextUrl) {
+                        view?.loadUrl(profile.redirectUrl)
+                        return true
+                    }
+                }
+                return false
+            }
+
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?
@@ -322,8 +344,15 @@ class MainActivity : AppCompatActivity() {
                 super.onPageStarted(view, url, favicon)
                 if (!url.isNullOrBlank()) {
                     tab.url = url
+                    tab.detectedStreamUrl = null
+                    val profile = SiteProfileManager.resolveProfile(url)
+                    if (view != null && view.settings.userAgentString != profile.userAgent) {
+                        view.settings.userAgentString = profile.userAgent
+                    }
                     if (tab == activeTab()) {
                         binding.etUrl.setText(url)
+                        applyInputMode(profile.inputMode)
+                        refreshNativeStreamButton()
                     }
                 }
             }
@@ -349,6 +378,20 @@ class MainActivity : AppCompatActivity() {
                         binding.progressBar.progress = newProgress
                     } else {
                         binding.progressBar.visibility = View.GONE
+                    }
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val drmGranted = request.resources.filter {
+                    it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                }.toTypedArray()
+                runOnUiThread {
+                    if (drmGranted.isNotEmpty()) {
+                        request.grant(drmGranted)
+                    } else {
+                        request.deny()
                     }
                 }
             }
