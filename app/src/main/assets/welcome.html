@@ -5,29 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Welcome to StreamDeckTV</title>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
-      background: #000000;
-      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
       overflow: hidden;
+      background: radial-gradient(ellipse 60% 50% at 50% 0%, rgba(10, 99, 224, 0.28), transparent), #000;
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
       color: #F5F5F7;
     }
     @keyframes draw {
       from { stroke-dashoffset: 1; opacity: 0; }
       8% { opacity: 1; }
-      to { stroke-dashoffset: 0; opacity: 1; }
     }
     @keyframes pop {
-      0% { opacity: 0; transform: translateY(110px) scale(.75); }
-      22% { opacity: 1; transform: translateY(110px) scale(1.85); }
-      70% { transform: translateY(110px) scale(1.8); }
+      0% { opacity: 0; transform: translateY(110px) scale(0.8); }
+      20% { opacity: 1; transform: translateY(110px) scale(1.9); }
+      70% { transform: translateY(110px) scale(1.85); }
       100% { opacity: 1; transform: translateY(0) scale(1); }
     }
     @keyframes rise {
@@ -35,137 +29,350 @@
       to { opacity: 1; transform: translateY(0); filter: blur(0); }
     }
     @keyframes glow {
-      50% { box-shadow: 0 0 0 6px rgba(255,255,255,.3), 0 14px 44px rgba(100,210,255,.55); }
+      50% { box-shadow: 0 0 0 6px rgba(255,255,255,0.3), 0 14px 44px rgba(100,210,255,0.55); }
     }
-    @media (prefers-reduced-motion: reduce) {
-      * { animation: none !important; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+    .screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 48px;
+      text-align: center;
     }
-    .icon-box {
+    .skip-btn {
+      position: absolute;
+      top: 24px;
+      right: 32px;
+      height: 42px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 21px;
+      background: rgba(255,255,255,0.12);
+      color: #F5F5F7;
+      font: 600 14px inherit;
+      cursor: pointer;
+    }
+    .skip-btn:focus {
+      outline: 2px solid #FFFFFF;
+      outline-offset: 2px;
+      background: rgba(255,255,255,0.22);
+    }
+    .app-icon {
       width: 108px;
       height: 108px;
-      border-radius: 26px;
+      border-radius: 27px;
       background: linear-gradient(160deg, #8BE3FF, #00A8F0 55%, #0A63E0);
-      box-shadow: inset 0 1px 1px rgba(255,255,255,.6), 0 18px 60px rgba(0,150,255,.45);
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 18px 60px rgba(0,150,255,0.45);
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: pop 2.4s cubic-bezier(.65,0,.2,1) both;
+      animation: pop 2.4s cubic-bezier(0.65, 0, 0.2, 1) both;
     }
+    .stage {
+      margin-top: 26px;
+      min-height: 240px;
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .step-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      animation: rise 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    .step-wrap.first-delay { animation-delay: 2.2s; }
     h1 {
-      margin: 20px 0 0;
-      font-size: clamp(34px, 5vw, 54px);
+      font-size: clamp(32px, 4.2vw, 46px);
       font-weight: 700;
       letter-spacing: -0.035em;
       color: #F5F5F7;
-      animation: rise .9s 2.4s cubic-bezier(.2,.8,.2,1) both;
     }
     .subtitle {
-      margin-top: 6px;
-      font-size: clamp(15px, 1.8vw, 19px);
+      margin-top: 8px;
+      font-size: 17px;
       color: #A1A1A6;
-      animation: rise .9s 2.6s cubic-bezier(.2,.8,.2,1) both;
     }
     .cards {
-      margin-top: 26px;
+      margin-top: 24px;
       display: flex;
       gap: 16px;
-      flex-wrap: wrap;
       justify-content: center;
-      padding: 0 24px;
+      flex-wrap: wrap;
     }
     .card {
       width: 248px;
       padding: 18px 20px;
       border-radius: 22px;
-      background: rgba(255,255,255,.07);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+      background: rgba(255,255,255,0.07);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 8px;
     }
-    .card:nth-child(1) { animation: rise .85s 2.85s cubic-bezier(.2,.8,.2,1) both; }
-    .card:nth-child(2) { animation: rise .85s 3.05s cubic-bezier(.2,.8,.2,1) both; }
-    .card:nth-child(3) { animation: rise .85s 3.25s cubic-bezier(.2,.8,.2,1) both; }
     .card-title { font-size: 15px; font-weight: 600; color: #F5F5F7; }
     .card-desc { font-size: 13px; color: #A1A1A6; }
-    .continue-btn {
-      margin-top: 28px;
+
+    .looks-grid {
+      margin-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      max-width: 900px;
+    }
+    .look-pill {
+      height: 40px;
+      width: 168px;
+      border: 0;
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      font: 600 14px inherit;
+      background: #1C1C1E;
+      color: #F5F5F7;
+      cursor: pointer;
+    }
+    .look-pill.active {
+      background: #F5F5F7;
+      color: #000000;
+    }
+    .look-pill:focus {
+      outline: 2px solid #FFFFFF;
+      outline-offset: 2px;
+    }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 7px;
+      box-shadow: 0 0 0 1px rgba(128,128,128,0.6);
+      flex: none;
+    }
+
+    .search-row {
+      margin-top: 26px;
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .search-pill {
       height: 50px;
-      padding: 0 64px;
+      width: 150px;
+      border: 0;
+      border-radius: 25px;
+      font: 600 16px inherit;
+      background: #1C1C1E;
+      color: #F5F5F7;
+      cursor: pointer;
+    }
+    .search-pill.active {
+      background: #64D2FF;
+      color: #000000;
+    }
+    .search-pill:focus {
+      outline: 2px solid #FFFFFF;
+      outline-offset: 2px;
+    }
+
+    .next-btn {
+      margin-top: 22px;
+      height: 50px;
+      width: 240px;
       border: 0;
       border-radius: 25px;
       background: #F5F5F7;
       color: #000000;
-      font: 600 17px -apple-system, 'Inter', sans-serif;
+      font: 600 17px inherit;
+      box-shadow: 0 0 0 4px rgba(255,255,255,0.22);
       cursor: pointer;
-      box-shadow: 0 0 0 4px rgba(255,255,255,.22), 0 10px 30px rgba(100,210,255,.25);
-      animation: rise .9s 3.55s cubic-bezier(.2,.8,.2,1) both, glow 2.8s 4.4s ease-in-out infinite;
+      animation: rise 0.7s both, glow 2.8s 4s ease-in-out infinite;
     }
-    .continue-btn:focus { outline: none; }
-    .hint {
-      margin-top: 14px;
-      font-size: 12px;
-      color: #86868B;
-      animation: rise .9s 3.8s ease-out both;
+    .next-btn.first-delay { animation-delay: 2.6s, 4s; }
+    .next-btn:focus {
+      outline: 3px solid #64D2FF;
+      outline-offset: 3px;
     }
+
+    .dots {
+      margin-top: 20px;
+      display: flex;
+      gap: 8px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 4px;
+      background: #48484A;
+      transition: background 0.2s;
+    }
+    .dot.active { background: #F5F5F7; }
   </style>
 </head>
 <body>
-  <div class="icon-box">
-    <svg width="82" height="82" viewBox="0 0 110 120" aria-hidden="true" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 40h62c22 0 20-28 2-22" pathLength="1" style="stroke-dasharray:1;animation:draw .85s 0.45s ease-in-out both"></path>
-      <path d="M12 60h82" pathLength="1" style="stroke-dasharray:1;animation:draw .85s 0.65s ease-in-out both"></path>
-      <path d="M12 80h52c22 0 20 28 2 22" pathLength="1" style="stroke-dasharray:1;animation:draw .85s 0.85s ease-in-out both"></path>
-    </svg>
-  </div>
+  <div class="screen">
+    <button class="skip-btn" id="btnSkip">Skip</button>
 
-  <h1>StreamDeckTV</h1>
-  <div class="subtitle">The web, made for your TV.</div>
+    <div class="app-icon">
+      <svg width="80" height="80" viewBox="0 0 110 120" aria-hidden="true" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 40h62c22 0 20-28 2-22" pathLength="1" style="stroke-dasharray:1;animation:draw .9s 0.5s ease-in-out both"></path>
+        <path d="M12 60h82" pathLength="1" style="stroke-dasharray:1;animation:draw .9s 0.7s ease-in-out both"></path>
+        <path d="M12 80h52c22 0 20 28 2 22" pathLength="1" style="stroke-dasharray:1;animation:draw .9s 0.9s ease-in-out both"></path>
+      </svg>
+    </div>
 
-  <div class="cards">
-    <div class="card">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#64D2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"></path>
-      </svg>
-      <div class="card-title">Made for your remote</div>
-      <div class="card-desc">D-pad or cursor, your choice.</div>
-    </div>
-    <div class="card">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#64D2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path>
-      </svg>
-      <div class="card-title">Fewer ads</div>
-      <div class="card-desc">Blocks common ads and popups.</div>
-    </div>
-    <div class="card">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#64D2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"></path>
-      </svg>
-      <div class="card-title">Type from your phone</div>
-      <div class="card-desc">Scan a QR code to connect.</div>
+    <div class="stage" id="stage"></div>
+
+    <button class="next-btn first-delay" id="btnNext">Continue</button>
+
+    <div class="dots" aria-hidden="true">
+      <span class="dot active" id="dot0"></span>
+      <span class="dot" id="dot1"></span>
+      <span class="dot" id="dot2"></span>
+      <span class="dot" id="dot3"></span>
     </div>
   </div>
-
-  <button id="continueBtn" class="continue-btn" onclick="finishIntro()">Continue</button>
-  <div class="hint">Press OK on your remote</div>
 
   <script>
-    function finishIntro() {
-      if (window.StreamDeckIntro && window.StreamDeckIntro.onContinue) {
-        window.StreamDeckIntro.onContinue();
+    (function () {
+      var looks = [
+        { id: 'soft_dark', name: 'Soft dark', color: '#30D178' },
+        { id: 'dot_style', name: 'Dot style', color: '#FF3B30' },
+        { id: 'glass', name: 'Glass', color: '#7B5CFF' },
+        { id: 'material', name: 'Material', color: '#D0BCFF' },
+        { id: 'live_tiles', name: 'Live tiles', color: '#0063B1' },
+        { id: 'cinema_rows', name: 'Cinema rows', color: '#E5A00D' },
+        { id: 'console', name: 'Console', color: '#7FD4FF' },
+        { id: 'one_hand_soft', name: 'One-hand soft', color: '#3E91FF' },
+        { id: 'brutalist', name: 'Brutalist', color: '#FFE600' },
+        { id: 'terminal', name: 'Terminal', color: '#33FF66' },
+        { id: 'swiss', name: 'Swiss', color: '#C4160F' },
+        { id: 'synthwave', name: 'Synthwave', color: '#FF4FD8' },
+        { id: 'paper', name: 'Paper', color: '#2F6B4F' }
+      ];
+      var engines = [
+        { id: 'google', name: 'Google' },
+        { id: 'yahoo', name: 'Yahoo' },
+        { id: 'bing', name: 'Bing' },
+        { id: 'safari', name: 'Safari' }
+      ];
+
+      var step = 0;
+      var lookIdx = 0; // Soft dark default
+      var engineIdx = 0; // Google default
+      var moved = false;
+
+      var stage = document.getElementById('stage');
+      var btnNext = document.getElementById('btnNext');
+      var btnSkip = document.getElementById('btnSkip');
+
+      function finish(skippedBeforeLook) {
+        var chosenLook = skippedBeforeLook ? 'soft_dark' : looks[lookIdx].id;
+        var chosenEngine = engines[engineIdx].id;
+        if (window.StreamDeckIntro && typeof window.StreamDeckIntro.onComplete === 'function') {
+          window.StreamDeckIntro.onComplete(chosenLook, chosenEngine);
+        } else if (window.StreamDeckIntro && typeof window.StreamDeckIntro.onContinue === 'function') {
+          window.StreamDeckIntro.onContinue();
+        }
       }
-    }
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 23) {
-        e.preventDefault();
-        finishIntro();
+
+      function render() {
+        for (var i = 0; i < 4; i++) {
+          document.getElementById('dot' + i).className = 'dot' + (i === step ? ' active' : '');
+        }
+        btnNext.textContent = step === 3 ? 'Start browsing' : 'Continue';
+        if (moved) btnNext.className = 'next-btn';
+
+        if (step === 0) {
+          stage.innerHTML =
+            '<div class="step-wrap' + (moved ? '' : ' first-delay') + '">' +
+              '<h1>Welcome to StreamDeckTV</h1>' +
+              '<div class="subtitle">The web, made for your TV.</div>' +
+            '</div>';
+        } else if (step === 1) {
+          stage.innerHTML =
+            '<div class="step-wrap">' +
+              '<h1>Made for your sofa</h1>' +
+              '<div class="cards">' +
+                '<div class="card"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#64D2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg><div class="card-title">Made for your remote</div><div class="card-desc">D-pad or cursor, your choice.</div></div>' +
+                '<div class="card"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#64D2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><div class="card-title">Fewer ads</div><div class="card-desc">Blocks common ads and popups.</div></div>' +
+                '<div class="card"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#64D2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"/></svg><div class="card-title">Type from your phone</div><div class="card-desc">Scan a QR code to connect.</div></div>' +
+              '</div>' +
+            '</div>';
+        } else if (step === 2) {
+          var pillsHtml = looks.map(function (l, idx) {
+            return '<button class="look-pill' + (idx === lookIdx ? ' active' : '') + '" data-look="' + idx + '">' +
+              '<span class="swatch" style="background:' + l.color + '"></span>' + l.name + '</button>';
+          }).join('');
+          stage.innerHTML =
+            '<div class="step-wrap">' +
+              '<h1>Choose your look</h1>' +
+              '<div class="subtitle">' + looks[lookIdx].name + ' selected. You can change this any time.</div>' +
+              '<div class="looks-grid">' + pillsHtml + '</div>' +
+            '</div>';
+          stage.querySelectorAll('[data-look]').forEach(function (el) {
+            el.addEventListener('click', function () {
+              lookIdx = parseInt(el.getAttribute('data-look'), 10);
+              render();
+            });
+          });
+        } else if (step === 3) {
+          var note = engineIdx === 3 ? 'Safari option searches with Google.' : 'You can change this any time.';
+          var engHtml = engines.map(function (e, idx) {
+            return '<button class="search-pill' + (idx === engineIdx ? ' active' : '') + '" data-eng="' + idx + '">' + e.name + '</button>';
+          }).join('');
+          stage.innerHTML =
+            '<div class="step-wrap">' +
+              '<h1>Choose your search</h1>' +
+              '<div class="subtitle">' + note + '</div>' +
+              '<div class="search-row">' + engHtml + '</div>' +
+            '</div>';
+          stage.querySelectorAll('[data-eng]').forEach(function (el) {
+            el.addEventListener('click', function () {
+              engineIdx = parseInt(el.getAttribute('data-eng'), 10);
+              render();
+            });
+          });
+        }
       }
-    });
-    window.onload = function() {
-      var btn = document.getElementById('continueBtn');
-      if (btn) btn.focus();
-    };
+
+      btnNext.addEventListener('click', function () {
+        moved = true;
+        if (step < 3) {
+          step++;
+          render();
+        } else {
+          finish(false);
+        }
+      });
+
+      btnSkip.addEventListener('click', function () {
+        finish(step < 2);
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 23) {
+          if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
+          e.preventDefault();
+          btnNext.click();
+        }
+      });
+
+      render();
+      btnNext.focus();
+    })();
   </script>
 </body>
 </html>

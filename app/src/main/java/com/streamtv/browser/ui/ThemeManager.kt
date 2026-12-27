@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -11,15 +12,38 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Manages StreamDeckTV visual themes (Google TV, iOS Glass UI, Nothing UI)
- * and home wallpapers (Bing Daily Wallpaper + curated gradients).
+ * Manages StreamDeckTV's 13 browser designs, search engine choice, and wallpapers.
  */
 class ThemeManager(context: Context) {
 
-    enum class UiTheme(val id: String, val label: String, val description: String) {
-        GOOGLE_TV("google_tv", "Google TV Cinematic", "Classic dark scrim with crisp white pills"),
-        GLASS_IOS("glass_ios", "Glass UI (iPhone)", "Frosted translucent glass cards & bright borders"),
-        NOTHING_OS("nothing_os", "Nothing UI", "Minimalist monochrome with Nothing Red accents")
+    enum class UiTheme(
+        val id: String,
+        val label: String,
+        val bgHex: String,
+        val surfaceHex: String,
+        val borderHex: String,
+        val accentHex: String,
+        val textPrimaryHex: String,
+        val textSecondaryHex: String,
+        val cornerDp: Float,
+        val borderWidthDp: Float,
+        val isMonospace: Boolean = false,
+        val isSerif: Boolean = false,
+        val isLight: Boolean = false
+    ) {
+        SOFT_DARK("soft_dark", "Soft dark", "#03060F", "#1AFFFFFF", "#2EFFFFFF", "#30D178", "#F5F5F7", "#B9BDC7", 22f, 1f),
+        DOT_STYLE("dot_style", "Dot style", "#000000", "#1B1B1D", "#33FFFFFF", "#FF3B30", "#FFFFFF", "#A8A8AD", 24f, 1f),
+        GLASS("glass", "Glass", "#0B1030", "#28FFFFFF", "#48FFFFFF", "#7B5CFF", "#FFFFFF", "#D6D9E6", 22f, 1f),
+        MATERIAL("material", "Material", "#141218", "#2B2930", "#49454F", "#D0BCFF", "#E6E0E9", "#CAC4D0", 18f, 0f),
+        LIVE_TILES("live_tiles", "Live tiles", "#101418", "#0063B1", "#33FFFFFF", "#FFB900", "#FFFFFF", "#D8E8F8", 0f, 0f),
+        CINEMA_ROWS("cinema_rows", "Cinema rows", "#0B0B0B", "#232323", "#38FFFFFF", "#E5A00D", "#FFFFFF", "#B8B8B8", 6f, 0f),
+        CONSOLE("console", "Console", "#06215C", "#123A8A", "#4F7BD0", "#7FD4FF", "#FFFFFF", "#BBD4FF", 10f, 1f),
+        ONE_HAND_SOFT("one_hand_soft", "One-hand soft", "#000000", "#1C1C1F", "#30FFFFFF", "#3E91FF", "#F5F5F5", "#A1A1A6", 26f, 0f),
+        BRUTALIST("brutalist", "Brutalist", "#FFE600", "#FFFFFF", "#000000", "#000000", "#000000", "#222222", 0f, 3f, isLight = true),
+        TERMINAL("terminal", "Terminal", "#000000", "#001A08", "#33FF66", "#33FF66", "#33FF66", "#1FB84A", 0f, 1f, isMonospace = true),
+        SWISS("swiss", "Swiss", "#F4F4F2", "#E4E4E0", "#C8C8C2", "#C4160F", "#111111", "#444444", 2f, 0f, isLight = true),
+        SYNTHWAVE("synthwave", "Synthwave", "#1B0B38", "#34155F", "#27E7FF", "#FF4FD8", "#FDF0FF", "#D6B4FC", 8f, 1f),
+        PAPER("paper", "Paper", "#EFE7D8", "#FBF7EE", "#B9AD96", "#2F6B4F", "#2B241A", "#5D5242", 14f, 1f, isSerif = true, isLight = true)
     }
 
     enum class WallpaperPreset(val id: String, val label: String) {
@@ -39,7 +63,7 @@ class ThemeManager(context: Context) {
         GOOGLE("google", "Google", "https://www.google.com", "https://www.google.com/search?q="),
         YAHOO("yahoo", "Yahoo", "https://www.yahoo.com", "https://search.yahoo.com/search?p="),
         BING("bing", "Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
-        DUCKDUCKGO("duckduckgo", "DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q=")
+        SAFARI("safari", "Safari", "https://www.google.com", "https://www.google.com/search?q=")
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -47,15 +71,15 @@ class ThemeManager(context: Context) {
 
     var currentTheme: UiTheme
         get() {
-            val id = prefs.getString(KEY_THEME, UiTheme.GLASS_IOS.id)
-            return UiTheme.values().firstOrNull { it.id == id } ?: UiTheme.GLASS_IOS
+            val id = prefs.getString(KEY_THEME, UiTheme.SOFT_DARK.id)
+            return UiTheme.values().firstOrNull { it.id == id } ?: UiTheme.SOFT_DARK
         }
         set(value) = prefs.edit().putString(KEY_THEME, value.id).apply()
 
     var currentWallpaper: WallpaperPreset
         get() {
-            val id = prefs.getString(KEY_WALLPAPER, WallpaperPreset.BING_DAILY.id)
-            return WallpaperPreset.values().firstOrNull { it.id == id } ?: WallpaperPreset.BING_DAILY
+            val id = prefs.getString(KEY_WALLPAPER, WallpaperPreset.AURORA_GRADIENT.id)
+            return WallpaperPreset.values().firstOrNull { it.id == id } ?: WallpaperPreset.AURORA_GRADIENT
         }
         set(value) = prefs.edit().putString(KEY_WALLPAPER, value.id).apply()
 
@@ -70,12 +94,59 @@ class ThemeManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.id).apply()
 
+    fun typefaceFor(theme: UiTheme): Typeface = when {
+        theme.isMonospace -> Typeface.MONOSPACE
+        theme.isSerif -> Typeface.SERIF
+        else -> Typeface.SANS_SERIF
+    }
+
+    fun createSurfaceDrawable(theme: UiTheme, density: Float, focused: Boolean = false): GradientDrawable {
+        val radiusPx = theme.cornerDp * density
+        val strokePx = if (focused) (2.5f * density).toInt() else (theme.borderWidthDp * density).toInt()
+        val strokeColor = if (focused) {
+            if (theme.isLight) Color.parseColor(theme.accentHex) else Color.WHITE
+        } else {
+            Color.parseColor(theme.borderHex)
+        }
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(Color.parseColor(theme.surfaceHex))
+            if (strokePx > 0) setStroke(strokePx, strokeColor)
+        }
+    }
+
+    fun createBackgroundDrawable(theme: UiTheme): GradientDrawable {
+        val colors = when (theme) {
+            UiTheme.SOFT_DARK -> intArrayOf(
+                Color.parseColor("#03060F"),
+                Color.parseColor("#091E2C"),
+                Color.parseColor("#0B3A78")
+            )
+            UiTheme.GLASS -> intArrayOf(
+                Color.parseColor("#2A124C"),
+                Color.parseColor("#16154A"),
+                Color.parseColor("#0B2A4A")
+            )
+            UiTheme.SYNTHWAVE -> intArrayOf(
+                Color.parseColor("#1B0B38"),
+                Color.parseColor("#2D1057"),
+                Color.parseColor("#120728")
+            )
+            else -> {
+                val c = Color.parseColor(theme.bgHex)
+                intArrayOf(c, c)
+            }
+        }
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
+    }
+
     fun createGradientDrawable(preset: WallpaperPreset): GradientDrawable {
         val colors = when (preset) {
             WallpaperPreset.AURORA_GRADIENT, WallpaperPreset.BING_DAILY -> intArrayOf(
-                Color.parseColor("#0B1026"),
-                Color.parseColor("#132A4A"),
-                Color.parseColor("#093A4E")
+                Color.parseColor("#03060F"),
+                Color.parseColor("#0D2B2E"),
+                Color.parseColor("#0B3A78")
             )
             WallpaperPreset.SUNSET_GRADIENT -> intArrayOf(
                 Color.parseColor("#1A0B1E"),
@@ -96,9 +167,6 @@ class ThemeManager(context: Context) {
         return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
     }
 
-    /**
-     * Fetches the current Bing Daily Wallpaper bitmap asynchronously.
-     */
     fun fetchBingDailyWallpaper(onResult: (Bitmap?) -> Unit) {
         executor.execute {
             try {
