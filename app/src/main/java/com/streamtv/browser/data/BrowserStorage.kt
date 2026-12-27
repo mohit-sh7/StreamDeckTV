@@ -3,6 +3,7 @@ package com.streamtv.browser.data
 import android.content.Context
 import com.streamtv.browser.model.Bookmark
 import com.streamtv.browser.model.HistoryEntry
+import com.streamtv.browser.model.InstalledApp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -116,6 +117,61 @@ class BrowserStorage(context: Context) {
         prefs.edit().remove(KEY_HISTORY).apply()
     }
 
+    fun getInstalledApps(): MutableList<InstalledApp> {
+        val raw = prefs.getString(KEY_INSTALLED_APPS, null) ?: return mutableListOf()
+        return try {
+            val arr = JSONArray(raw)
+            MutableList(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                InstalledApp(
+                    id = obj.optString("id", UUID.randomUUID().toString()),
+                    title = obj.getString("title"),
+                    url = obj.getString("url"),
+                    iconUrl = obj.optString("iconUrl", "").ifBlank { null }
+                )
+            }
+        } catch (_: Exception) {
+            mutableListOf()
+        }
+    }
+
+    fun saveInstalledApps(list: List<InstalledApp>) {
+        val arr = JSONArray()
+        list.forEach { app ->
+            arr.put(JSONObject().apply {
+                put("id", app.id)
+                put("title", app.title)
+                put("url", app.url)
+                put("iconUrl", app.iconUrl ?: "")
+            })
+        }
+        prefs.edit().putString(KEY_INSTALLED_APPS, arr.toString()).apply()
+    }
+
+    fun addInstalledApp(title: String, url: String, iconUrl: String? = null): List<InstalledApp> {
+        val current = getInstalledApps()
+        val existing = current.indexOfFirst { it.url.equals(url, ignoreCase = true) }
+        val item = InstalledApp(
+            id = if (existing >= 0) current[existing].id else UUID.randomUUID().toString(),
+            title = title.ifBlank { url },
+            url = url,
+            iconUrl = iconUrl?.ifBlank { null } ?: if (existing >= 0) current[existing].iconUrl else null
+        )
+        if (existing >= 0) {
+            current[existing] = item
+        } else {
+            current.add(0, item)
+        }
+        saveInstalledApps(current)
+        return current
+    }
+
+    fun removeInstalledApp(id: String): List<InstalledApp> {
+        val current = getInstalledApps().filterNot { it.id == id }
+        saveInstalledApps(current)
+        return current
+    }
+
     private fun defaultBookmarks(): MutableList<Bookmark> = mutableListOf(
         Bookmark("yt", "YouTube TV", "https://www.youtube.com/tv", "#FF3B30"),
         Bookmark("hotstar", "Hotstar", "https://www.hotstar.com", "#1F80E0"),
@@ -129,6 +185,7 @@ class BrowserStorage(context: Context) {
         private const val PREFS_NAME = "streamtv_storage"
         private const val KEY_BOOKMARKS = "bookmarks_json"
         private const val KEY_HISTORY = "history_json"
+        private const val KEY_INSTALLED_APPS = "installed_apps_json"
         private const val MAX_HISTORY = 100
         private val ACCENT_PALETTE = listOf("#00D4FF", "#FF3B30", "#9146FF", "#E5A00D", "#34C759", "#FF9500")
     }

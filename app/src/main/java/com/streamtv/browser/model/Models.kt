@@ -9,6 +9,13 @@ data class Bookmark(
     val accentHex: String = "#00D4FF"
 )
 
+data class InstalledApp(
+    val id: String,
+    val title: String,
+    val url: String,
+    val iconUrl: String? = null
+)
+
 data class HistoryEntry(
     val id: String,
     val title: String,

@@ -22,15 +22,17 @@ object SiteLogoHelper {
     private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    fun bindLogo(imageView: ImageView, url: String) {
-        imageView.tag = url
+    fun bindLogo(imageView: ImageView, url: String, preferredIconUrl: String? = null) {
+        val tagKey = preferredIconUrl ?: url
+        imageView.tag = tagKey
         val host = extractHost(url)
-        if (host.isBlank()) {
+        if (host.isBlank() && preferredIconUrl.isNullOrBlank()) {
             imageView.setImageResource(R.drawable.ic_logo_web)
             return
         }
 
-        val cached = logoCache.get(host)
+        val cacheKey = preferredIconUrl ?: host
+        val cached = logoCache.get(cacheKey)
         if (cached != null) {
             imageView.setImageBitmap(cached)
             return
@@ -38,11 +40,15 @@ object SiteLogoHelper {
 
         imageView.setImageResource(R.drawable.ic_logo_web)
         executor.execute {
-            val bitmap = fetchSiteDefaultLogo(host)
+            val bitmap = if (!preferredIconUrl.isNullOrBlank()) {
+                downloadBitmap(preferredIconUrl) ?: if (host.isNotBlank()) fetchSiteDefaultLogo(host) else null
+            } else {
+                fetchSiteDefaultLogo(host)
+            }
             if (bitmap != null) {
-                logoCache.put(host, bitmap)
+                logoCache.put(cacheKey, bitmap)
                 mainHandler.post {
-                    if (imageView.tag == url) {
+                    if (imageView.tag == tagKey) {
                         imageView.setImageBitmap(bitmap)
                     }
                 }
