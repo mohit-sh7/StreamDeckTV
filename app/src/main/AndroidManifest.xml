@@ -22,7 +22,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.StreamTVBrowser"
+        android:theme="@style/Theme.StreamDeckTV"
         android:usesCleartextTraffic="true">
 
         <activity
@@ -49,7 +49,7 @@
             android:name=".player.NativePlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"
             android:exported="false"
-            android:theme="@style/Theme.StreamTVBrowser" />
+            android:theme="@style/Theme.StreamDeckTV" />
     </application>
 
 </manifest>

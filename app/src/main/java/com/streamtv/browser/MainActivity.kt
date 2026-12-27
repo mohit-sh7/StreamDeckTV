@@ -496,7 +496,7 @@ class MainActivity : AppCompatActivity() {
                 setMimeType(mimeType)
                 addRequestHeader("User-Agent", userAgent ?: SiteProfileManager.DESKTOP_USER_AGENT)
                 setTitle(fileName)
-                setDescription("Downloading via StreamTV Browser")
+                setDescription("Downloading via StreamDeckTV")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }

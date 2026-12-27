@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.StreamTVBrowser" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.StreamDeckTV" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/tv_accent</item>
         <item name="colorSurface">@color/tv_surface</item>
         <item name="android:windowBackground">@color/tv_bg</item>

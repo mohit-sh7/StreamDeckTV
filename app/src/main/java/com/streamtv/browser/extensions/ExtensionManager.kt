@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Userscript & Web Extension engine for StreamTV Browser.
+ * Userscript & CSS extension engine for StreamDeckTV.
  * Supports built-in TV compatibility extensions as well as custom JS/CSS extensions
  * and standard Userscript metadata blocks.
  */
