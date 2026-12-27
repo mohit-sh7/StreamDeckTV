@@ -27,6 +27,8 @@ class NativePlayerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_native_player)
 
         playerView = findViewById(R.id.playerView)
+        playerView.controllerAutoShow = true
+        playerView.controllerShowTimeoutMs = 4000
         val streamUrl = intent.getStringExtra(EXTRA_STREAM_URL)
         if (streamUrl.isNullOrBlank()) {
             Toast.makeText(this, "No stream URL provided", Toast.LENGTH_SHORT).show()
