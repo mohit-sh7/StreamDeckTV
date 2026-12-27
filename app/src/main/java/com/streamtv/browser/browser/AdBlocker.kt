@@ -67,6 +67,7 @@ class AdBlocker(context: Context) {
     fun shouldBlock(url: String?): Boolean {
         if (!isEnabled || url.isNullOrBlank()) return false
         val lowerUrl = url.lowercase()
+        if (AdBlockRules.isYouTubeAdRequest(lowerUrl)) return true
         val host = Uri.parse(lowerUrl).host ?: return false
         if (AdBlockRules.isHostBlocked(host, DEFAULT_BLOCKED_HOSTS) ||
             AdBlockRules.isHostBlocked(host, customDomains)
@@ -75,6 +76,17 @@ class AdBlocker(context: Context) {
         }
         return DEFAULT_URL_PATTERNS.any { lowerUrl.contains(it) } ||
             urlSubstrings.any { lowerUrl.contains(it) }
+    }
+
+    /**
+     * Injects uBlock/AdGuard-style JSON pruning (adPlacements, playerAds, adSlots)
+     * and an ad-state auto-skipper when browsing YouTube.
+     */
+    fun injectYouTubeScriptlet(webView: WebView, url: String?) {
+        if (!isEnabled || url.isNullOrBlank()) return
+        val host = Uri.parse(url.lowercase()).host ?: return
+        if (!host.contains("youtube.com")) return
+        webView.evaluateJavascript(YOUTUBE_ADBLOCK_SCRIPTLET, null)
     }
 
     /**
@@ -136,8 +148,92 @@ class AdBlocker(context: Context) {
             "[id^=\"google_ads_iframe\"]",
             "[id^=\"div-gpt-ad\"]",
             "[class*=\"ad-banner\"]",
-            "[class*=\"sponsored-ad\"]"
+            "[class*=\"sponsored-ad\"]",
+            "ytd-ad-slot-renderer",
+            "ytd-promoted-sparkles-web-renderer",
+            "ytd-display-ad-renderer",
+            ".ytp-ad-overlay-container",
+            ".ytp-ad-message-container",
+            "#player-ads",
+            "ytlr-ad-overlay-renderer",
+            "ytlr-companion-ad-renderer"
         )
+
+        private val YOUTUBE_ADBLOCK_SCRIPTLET = """
+            (function(){
+              if (window.__streamDeckYtAdBlock) return;
+              window.__streamDeckYtAdBlock = true;
+
+              function pruneAds(obj) {
+                if (!obj || typeof obj !== 'object') return obj;
+                try {
+                  delete obj.adPlacements;
+                  delete obj.playerAds;
+                  delete obj.adSlots;
+                  delete obj.adBreakHeartbeatParams;
+                  if (obj.playerResponse && typeof obj.playerResponse === 'object') {
+                    delete obj.playerResponse.adPlacements;
+                    delete obj.playerResponse.playerAds;
+                    delete obj.playerResponse.adSlots;
+                  }
+                } catch(e) {}
+                return obj;
+              }
+
+              // 1. Prune global ytInitialPlayerResponse if already present
+              if (window.ytInitialPlayerResponse) {
+                pruneAds(window.ytInitialPlayerResponse);
+              }
+
+              // 2. Hook JSON.parse (uBlock/AdGuard prune-json technique)
+              var origParse = JSON.parse;
+              JSON.parse = function() {
+                var res = origParse.apply(this, arguments);
+                return pruneAds(res);
+              };
+
+              // 3. Hook fetch responses for /youtubei/v1/player
+              var origFetch = window.fetch;
+              if (origFetch) {
+                window.fetch = function() {
+                  return origFetch.apply(this, arguments).then(function(resp) {
+                    try {
+                      var url = resp.url || '';
+                      if (url.indexOf('/youtubei/v1/player') !== -1 || url.indexOf('/youtubei/v1/next') !== -1) {
+                        var origJson = resp.json.bind(resp);
+                        resp.json = function() {
+                          return origJson().then(function(data) { return pruneAds(data); });
+                        };
+                      }
+                    } catch(e) {}
+                    return resp;
+                  });
+                };
+              }
+
+              // 4. Fallback ad-state fast-forward & auto-skip observer
+              setInterval(function() {
+                try {
+                  var player = document.querySelector('.html5-video-player');
+                  var video = document.querySelector('video');
+                  if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) {
+                    if (video) {
+                      video.muted = true;
+                      if (isFinite(video.duration) && video.duration > 0) {
+                        video.currentTime = video.duration;
+                      } else {
+                        video.playbackRate = 16;
+                      }
+                    }
+                  }
+                  var skipBtn = document.querySelector(
+                    '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, [class*="skip-button"]'
+                  );
+                  if (skipBtn) skipBtn.click();
+                } catch(e) {}
+              }, 350);
+            })();
+        """.trimIndent()
 
         private val DEFAULT_BLOCKED_HOSTS = hashSetOf(
             "doubleclick.net",

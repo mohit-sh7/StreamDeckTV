@@ -21,6 +21,30 @@ internal object AdBlockRules {
         }
     }
 
+    fun isYouTubeAdRequest(lowerUrl: String): Boolean {
+        if (lowerUrl.contains("youtube.com/")) {
+            if (lowerUrl.contains("/api/stats/ads") ||
+                lowerUrl.contains("/api/stats/atr") ||
+                lowerUrl.contains("/pagead/") ||
+                lowerUrl.contains("/ptracking") ||
+                lowerUrl.contains("/get_midroll_info") ||
+                lowerUrl.contains("/youtubei/v1/log_event")
+            ) {
+                return true
+            }
+        }
+        if (lowerUrl.contains("googlevideo.com/videoplayback")) {
+            if (lowerUrl.contains("&oad=") ||
+                lowerUrl.contains("?oad=") ||
+                lowerUrl.contains("&ctier=l") ||
+                lowerUrl.contains("&adformat=")
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
     fun isHostBlocked(host: String, blockedHosts: Set<String>): Boolean {
         var current = host.lowercase()
         while (current.contains('.')) {
