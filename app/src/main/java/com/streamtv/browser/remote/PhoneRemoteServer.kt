@@ -11,10 +11,12 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.security.SecureRandom
 import java.util.concurrent.Executors
 
 /**
  * Lightweight LAN HTTP server + QR code generator for Phone-to-TV keyboard and remote control.
+ * Requires a per-session random token on every request.
  */
 class PhoneRemoteServer(
     private val onUrlReceived: (String) -> Unit,
@@ -26,12 +28,15 @@ class PhoneRemoteServer(
     @Volatile
     private var running = false
 
+    private var sessionToken: String = ""
+
     var port: Int = 8787
         private set
 
     fun start(): String? {
         if (running) return getRemoteUrl()
         return try {
+            sessionToken = generateToken()
             val socket = try {
                 ServerSocket(8787)
             } catch (_: Exception) {
@@ -59,6 +64,7 @@ class PhoneRemoteServer(
 
     fun stop() {
         running = false
+        sessionToken = ""
         try {
             serverSocket?.close()
         } catch (_: Exception) {
@@ -68,7 +74,7 @@ class PhoneRemoteServer(
 
     fun getRemoteUrl(): String? {
         val ip = getLocalIpv4() ?: return null
-        return "http://$ip:$port"
+        return "http://$ip:$port/?token=$sessionToken"
     }
 
     fun generateQrBitmap(content: String, sizePx: Int = 420): Bitmap {
@@ -89,8 +95,11 @@ class PhoneRemoteServer(
             val parts = requestLine.split(" ")
             val pathWithQuery = parts.getOrNull(1) ?: "/"
 
-            val responseBody: String
-            val contentType: String
+            val providedToken = extractQueryParam(pathWithQuery, "token")
+            if (sessionToken.isEmpty() || providedToken != sessionToken) {
+                writeResponse(sock, "401 Unauthorized", "application/json", """{"error":"unauthorized"}""")
+                return
+            }
 
             when {
                 pathWithQuery.startsWith("/api/url") -> {
@@ -98,33 +107,32 @@ class PhoneRemoteServer(
                     if (!query.isNullOrBlank()) {
                         onUrlReceived(query)
                     }
-                    contentType = "application/json"
-                    responseBody = """{"ok":true}"""
+                    writeResponse(sock, "200 OK", "application/json", """{"ok":true}""")
                 }
                 pathWithQuery.startsWith("/api/key") -> {
                     val key = extractQueryParam(pathWithQuery, "k")
                     if (!key.isNullOrBlank()) {
                         onRemoteKeyReceived(key)
                     }
-                    contentType = "application/json"
-                    responseBody = """{"ok":true}"""
+                    writeResponse(sock, "200 OK", "application/json", """{"ok":true}""")
                 }
                 else -> {
-                    contentType = "text/html; charset=utf-8"
-                    responseBody = REMOTE_HTML
+                    writeResponse(sock, "200 OK", "text/html; charset=utf-8", buildRemoteHtml(sessionToken))
                 }
             }
+        }
+    }
 
-            val bytes = responseBody.toByteArray(Charsets.UTF_8)
-            val header = "HTTP/1.1 200 OK\r\n" +
-                "Content-Type: $contentType\r\n" +
-                "Content-Length: ${bytes.size}\r\n" +
-                "Connection: close\r\n\r\n"
-            sock.getOutputStream().apply {
-                write(header.toByteArray(Charsets.UTF_8))
-                write(bytes)
-                flush()
-            }
+    private fun writeResponse(sock: Socket, status: String, contentType: String, body: String) {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val header = "HTTP/1.1 $status\r\n" +
+            "Content-Type: $contentType\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
+            "Connection: close\r\n\r\n"
+        sock.getOutputStream().apply {
+            write(header.toByteArray(Charsets.UTF_8))
+            write(bytes)
+            flush()
         }
     }
 
@@ -137,6 +145,12 @@ class PhoneRemoteServer(
                 URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
             } else null
         }.firstOrNull()
+    }
+
+    private fun generateToken(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun getLocalIpv4(): String? {
@@ -156,54 +170,55 @@ class PhoneRemoteServer(
         }
     }
 
-    companion object {
-        private val REMOTE_HTML = """
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-              <title>StreamDeckTV Phone Remote</title>
-              <style>
-                body { font-family: system-ui, sans-serif; background: #0B0F17; color: #F8FAFC; margin: 0; padding: 20px; text-align: center; }
-                h2 { color: #00D4FF; margin-bottom: 16px; }
-                .row { display: flex; gap: 8px; margin-bottom: 18px; }
-                input { flex: 1; padding: 14px; border-radius: 10px; border: 1px solid #2B374F; background: #141B29; color: #fff; font-size: 16px; }
-                button { padding: 14px 18px; border-radius: 10px; border: 1px solid #2B374F; background: #1E293B; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
-                button.primary { background: #00D4FF; color: #0B0F17; border: none; }
-                .dpad { display: grid; grid-template-columns: repeat(3, 82px); gap: 10px; justify-content: center; margin: 22px auto; }
-                .dpad button { height: 64px; font-size: 20px; }
-              </style>
-            </head>
-            <body>
-              <h2>StreamTV Remote</h2>
-              <div class="row">
-                <input id="q" type="text" placeholder="Enter URL or search query..." />
-                <button class="primary" onclick="sendUrl()">Go</button>
-              </div>
-              <div class="dpad">
-                <div></div><button onclick="sendKey('UP')">▲</button><div></div>
-                <button onclick="sendKey('LEFT')">◀</button>
-                <button class="primary" onclick="sendKey('OK')">OK</button>
-                <button onclick="sendKey('RIGHT')">▶</button>
-                <div></div><button onclick="sendKey('DOWN')">▼</button><div></div>
-              </div>
-              <div class="row" style="justify-content:center;">
-                <button onclick="sendKey('BACK')">Back</button>
-                <button onclick="sendKey('PLAY_PAUSE')">Play/Pause</button>
-                <button onclick="sendKey('MENU')">Menu</button>
-              </div>
-              <script>
-                function sendUrl(){
-                  var v = document.getElementById('q').value.trim();
-                  if(!v) return;
-                  fetch('/api/url?q=' + encodeURIComponent(v));
-                  document.getElementById('q').value = '';
-                }
-                function sendKey(k){ fetch('/api/key?k=' + encodeURIComponent(k)); }
-                document.getElementById('q').addEventListener('keydown', function(e){ if(e.key==='Enter') sendUrl(); });
-              </script>
-            </body>
-            </html>
-        """.trimIndent()
-    }
+    private fun buildRemoteHtml(token: String): String = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+          <title>StreamDeckTV Phone Remote</title>
+          <style>
+            body { font-family: system-ui, sans-serif; background: #0B0F17; color: #F8FAFC; margin: 0; padding: 20px; text-align: center; }
+            h2 { color: #00D4FF; margin-bottom: 16px; }
+            .row { display: flex; gap: 8px; margin-bottom: 18px; }
+            input { flex: 1; padding: 14px; border-radius: 10px; border: 1px solid #2B374F; background: #141B29; color: #fff; font-size: 16px; }
+            button { padding: 14px 18px; border-radius: 10px; border: 1px solid #2B374F; background: #1E293B; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+            button.primary { background: #00D4FF; color: #0B0F17; border: none; }
+            .dpad { display: grid; grid-template-columns: repeat(3, 82px); gap: 10px; justify-content: center; margin: 22px auto; }
+            .dpad button { height: 64px; font-size: 20px; }
+          </style>
+        </head>
+        <body>
+          <h2>StreamDeckTV Remote</h2>
+          <div class="row">
+            <input id="q" type="text" placeholder="Enter URL or search query..." />
+            <button class="primary" onclick="sendUrl()">Go</button>
+          </div>
+          <div class="dpad">
+            <div></div><button onclick="sendKey('UP')">▲</button><div></div>
+            <button onclick="sendKey('LEFT')">◀</button>
+            <button class="primary" onclick="sendKey('OK')">OK</button>
+            <button onclick="sendKey('RIGHT')">▶</button>
+            <div></div><button onclick="sendKey('DOWN')">▼</button><div></div>
+          </div>
+          <div class="row" style="justify-content:center;">
+            <button onclick="sendKey('BACK')">Back</button>
+            <button onclick="sendKey('PLAY_PAUSE')">Play/Pause</button>
+            <button onclick="sendKey('MENU')">Menu</button>
+          </div>
+          <script>
+            var TOKEN = "$token";
+            function sendUrl(){
+              var v = document.getElementById('q').value.trim();
+              if(!v) return;
+              fetch('/api/url?token=' + encodeURIComponent(TOKEN) + '&q=' + encodeURIComponent(v));
+              document.getElementById('q').value = '';
+            }
+            function sendKey(k){
+              fetch('/api/key?token=' + encodeURIComponent(TOKEN) + '&k=' + encodeURIComponent(k));
+            }
+            document.getElementById('q').addEventListener('keydown', function(e){ if(e.key==='Enter') sendUrl(); });
+          </script>
+        </body>
+        </html>
+    """.trimIndent()
 }
