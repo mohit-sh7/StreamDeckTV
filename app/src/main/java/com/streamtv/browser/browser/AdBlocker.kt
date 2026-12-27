@@ -67,7 +67,9 @@ class AdBlocker(context: Context) {
     fun shouldBlock(url: String?): Boolean {
         if (!isEnabled || url.isNullOrBlank()) return false
         val lowerUrl = url.lowercase()
-        if (AdBlockRules.isYouTubeAdRequest(lowerUrl)) return true
+        if (AdBlockRules.isYouTubeAdRequest(lowerUrl) || AdBlockRules.isHotstarAdRequest(lowerUrl)) {
+            return true
+        }
         val host = Uri.parse(lowerUrl).host ?: return false
         if (AdBlockRules.isHostBlocked(host, DEFAULT_BLOCKED_HOSTS) ||
             AdBlockRules.isHostBlocked(host, customDomains)
@@ -79,14 +81,15 @@ class AdBlocker(context: Context) {
     }
 
     /**
-     * Injects uBlock/AdGuard-style JSON pruning (adPlacements, playerAds, adSlots)
-     * and an ad-state auto-skipper when browsing YouTube.
+     * Injects Brave/uBlock-style scriptlets for YouTube and Hotstar (JSON pruning + IMA surrogate).
      */
-    fun injectYouTubeScriptlet(webView: WebView, url: String?) {
+    fun injectSiteAdBlockScriptlets(webView: WebView, url: String?) {
         if (!isEnabled || url.isNullOrBlank()) return
         val host = Uri.parse(url.lowercase()).host ?: return
-        if (!host.contains("youtube.com")) return
-        webView.evaluateJavascript(YOUTUBE_ADBLOCK_SCRIPTLET, null)
+        when {
+            host.contains("youtube.com") -> webView.evaluateJavascript(YOUTUBE_ADBLOCK_SCRIPTLET, null)
+            host.contains("hotstar.com") -> webView.evaluateJavascript(HOTSTAR_ADBLOCK_SCRIPTLET, null)
+        }
     }
 
     /**
@@ -156,8 +159,55 @@ class AdBlocker(context: Context) {
             ".ytp-ad-message-container",
             "#player-ads",
             "ytlr-ad-overlay-renderer",
-            "ytlr-companion-ad-renderer"
+            "ytlr-companion-ad-renderer",
+            "[data-testid*=\"ad-container\"]",
+            "[class*=\"AdContainer\"]",
+            "[class*=\"ad-overlay\"]"
         )
+
+        private val HOTSTAR_ADBLOCK_SCRIPTLET = """
+            (function(){
+              if (window.__streamDeckHotstarAdBlock) return;
+              window.__streamDeckHotstarAdBlock = true;
+
+              // 1. Brave/uBlock google-ima.js surrogate stub
+              window.google = window.google || {};
+              if (!window.google.ima) {
+                var noop = function(){};
+                var AdEvent = { Type: { ALL_ADS_COMPLETED: 'allAdsCompleted', CONTENT_RESUME_REQUESTED: 'contentResumeRequested', CONTENT_PAUSE_REQUESTED: 'contentPauseRequested' } };
+                window.google.ima = {
+                  AdEvent: AdEvent,
+                  AdErrorEvent: { Type: { AD_ERROR: 'adError' } },
+                  AdsManagerLoadedEvent: { Type: { ADS_MANAGER_LOADED: 'adsManagerLoaded' } },
+                  AdDisplayContainer: function(){ this.initialize = noop; },
+                  AdsRequest: function(){},
+                  AdsRenderingSettings: function(){},
+                  AdsLoader: function(){
+                    this.addEventListener = noop;
+                    this.requestAds = noop;
+                    this.contentComplete = noop;
+                  }
+                };
+              }
+
+              // 2. Prune SSAI / VAST / adBreaks from Hotstar playback JSON
+              function pruneHotstarAds(obj) {
+                if (!obj || typeof obj !== 'object') return obj;
+                try {
+                  delete obj.ads;
+                  delete obj.adBreaks;
+                  delete obj.vastUrl;
+                  delete obj.adServerUrl;
+                  delete obj.ssai;
+                } catch(e) {}
+                return obj;
+              }
+              var origParse = JSON.parse;
+              JSON.parse = function() {
+                return pruneHotstarAds(origParse.apply(this, arguments));
+              };
+            })();
+        """.trimIndent()
 
         private val YOUTUBE_ADBLOCK_SCRIPTLET = """
             (function(){
@@ -283,6 +333,12 @@ class AdBlocker(context: Context) {
             "hotjar.com",
             "mixpanel.com",
             "segment.io",
+            "conviva.com",
+            "branch.io",
+            "adjust.com",
+            "appsflyer.com",
+            "demdex.net",
+            "imasdk.googleapis.com",
             "omtrdc.net"
         )
     }

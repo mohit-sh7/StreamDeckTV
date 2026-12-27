@@ -21,6 +21,31 @@ internal object AdBlockRules {
         }
     }
 
+    fun isHotstarAdRequest(lowerUrl: String): Boolean {
+        val host = extractHost(lowerUrl) ?: ""
+        if (host.endsWith("hotstar.com")) {
+            if (host.startsWith("bifrost.") ||
+                host.startsWith("hes.") ||
+                host.startsWith("persona.") ||
+                host.startsWith("adserver.") ||
+                host.startsWith("ads.")
+            ) {
+                return true
+            }
+            if (lowerUrl.contains("/vast/") ||
+                lowerUrl.contains("/vmap/") ||
+                lowerUrl.contains("/ssai/") ||
+                lowerUrl.contains("/adbreak") ||
+                lowerUrl.contains("/ad-beacon") ||
+                lowerUrl.contains("/ads/v1/")
+            ) {
+                return true
+            }
+        }
+        return lowerUrl.contains("imasdk.googleapis.com") ||
+            lowerUrl.contains("/ima3.js")
+    }
+
     fun isYouTubeAdRequest(lowerUrl: String): Boolean {
         if (lowerUrl.contains("youtube.com/")) {
             if (lowerUrl.contains("/api/stats/ads") ||

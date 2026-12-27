@@ -515,7 +515,7 @@ class MainActivity : AppCompatActivity() {
                         view.settings.userAgentString = profile.userAgent
                     }
                     if (view != null) {
-                        adBlocker.injectYouTubeScriptlet(view, url)
+                        adBlocker.injectYouTubeScriptlet(view, nextUrl)
                     }
                     if (tab == activeTab()) {
                         applyInputMode(profile.inputMode)
@@ -557,7 +557,7 @@ class MainActivity : AppCompatActivity() {
                         view.settings.userAgentString = profile.userAgent
                     }
                     if (view != null) {
-                        adBlocker.injectYouTubeScriptlet(view, url)
+                        adBlocker.injectSiteAdBlockScriptlets(view, url)
                     }
                     if (tab == activeTab()) {
                         binding.etUrl.setText(url)
@@ -574,7 +574,7 @@ class MainActivity : AppCompatActivity() {
                     tab.title = view.title ?: url
                     storage.addHistory(tab.title, url)
                     adBlocker.injectCosmeticFilters(view)
-                    adBlocker.injectYouTubeScriptlet(view, url)
+                    adBlocker.injectSiteAdBlockScriptlets(view, url)
                     SiteProfileManager.injectSiteOptimizations(view, url)
                     extensionManager.injectMatchingExtensions(view, url)
                 }
