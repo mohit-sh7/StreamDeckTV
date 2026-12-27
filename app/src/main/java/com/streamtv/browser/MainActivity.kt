@@ -80,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     private var featuredBookmark: Bookmark? = null
     private var activeInstalledApp: InstalledApp? = null
     private val appWebViews = mutableMapOf<String, WebView>()
+    private var homeFilterStreaming = false
+    private var backLongPressConsumed = false
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
@@ -417,15 +419,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.navForYou.setOnClickListener {
+            homeFilterStreaming = false
             heroCardAdapter.update(curatedTopPicks)
             binding.tvSectionTopPicks.text = "Top picks for you"
+            updateHomeFilterUi()
         }
         binding.navStreaming.setOnClickListener {
+            homeFilterStreaming = true
             val streaming = curatedTopPicks.filter {
                 !it.url.contains("spotify")
             }
             heroCardAdapter.update(streaming)
             binding.tvSectionTopPicks.text = "Streaming apps"
+            updateHomeFilterUi()
         }
         binding.navGoogle.setOnClickListener {
             loadUrlInActiveTab(themeManager.currentSearchEngine.homepageUrl)
@@ -435,6 +441,18 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnHomeVoice.setOnClickListener {
             launchVoiceSearch()
+        }
+        binding.btnHomeQr.setOnClickListener {
+            showPhoneRemoteDialog()
+        }
+        binding.btnHomeTabs.setOnClickListener {
+            showTabsDialog()
+        }
+        binding.btnHomeExt.setOnClickListener {
+            showExtensionsDialog()
+        }
+        binding.btnHomeHistory.setOnClickListener {
+            showHistoryDialog()
         }
         binding.btnHomeTheme.setOnClickListener {
             showThemeAndWallpaperDialog()
@@ -529,6 +547,24 @@ class MainActivity : AppCompatActivity() {
         // Headline remains "What do you want to watch?" to keep the glass home clean.
     }
 
+    private fun updateHomeFilterUi() {
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val activeTextColor = when {
+            theme == ThemeManager.UiTheme.LIVE_TILES ||
+                theme == ThemeManager.UiTheme.SWISS ||
+                theme == ThemeManager.UiTheme.PAPER ||
+                theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
+            theme == ThemeManager.UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
+            else -> Color.BLACK
+        }
+        binding.navForYou.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = !homeFilterStreaming)
+        binding.navForYou.setTextColor(if (!homeFilterStreaming) activeTextColor else textPrimary)
+        binding.navStreaming.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = homeFilterStreaming)
+        binding.navStreaming.setTextColor(if (homeFilterStreaming) activeTextColor else textPrimary)
+    }
+
     private fun applyThemeAndWallpaper() {
         val theme = themeManager.currentTheme
         val density = resources.displayMetrics.density
@@ -536,7 +572,7 @@ class MainActivity : AppCompatActivity() {
         val textSecondary = Color.parseColor(theme.textSecondaryHex)
         val typeface = themeManager.typefaceFor(theme)
 
-        binding.homeContainer.background = themeManager.createBackgroundDrawable(theme)
+        binding.homeContainer.background = themeManager.createBackgroundDrawable(theme, density)
         binding.tvBrandWordmark.setTextColor(textPrimary)
         binding.tvBrandWordmark.typeface = typeface
         binding.tvHeroTitle.setTextColor(textPrimary)
@@ -554,6 +590,10 @@ class MainActivity : AppCompatActivity() {
             binding.navForYou,
             binding.navStreaming,
             binding.navGoogle,
+            binding.btnHomeQr,
+            binding.btnHomeTabs,
+            binding.btnHomeExt,
+            binding.btnHomeHistory,
             binding.btnHomeTheme,
             binding.btnHomeTour
         ).forEach { pill ->
@@ -561,6 +601,7 @@ class MainActivity : AppCompatActivity() {
             pill.setTextColor(textPrimary)
             pill.typeface = typeface
         }
+        updateHomeFilterUi()
         binding.btnHomeSearch.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
         binding.searchProviderGroup.background = themeManager.createSurfaceDrawable(theme, density)
         updateSearchEngineUi()
@@ -957,8 +998,13 @@ class MainActivity : AppCompatActivity() {
                 wrap.style.display = 'flex';
                 wrap.style.pointerEvents = 'none';
                 var v = document.querySelector('video');
-                if (v) { try { v.load(); v.play(); } catch(e) {} }
-                else { location.reload(); }
+                if (v) {
+                  try {
+                    var s = v.currentSrc || v.src || '';
+                    if (s && s.indexOf('blob:') !== 0) { v.load(); }
+                    v.play();
+                  } catch(e) {}
+                } else { location.reload(); }
               });
 
               errBox.appendChild(errMsg);
@@ -1326,7 +1372,10 @@ class MainActivity : AppCompatActivity() {
         if (phoneRemoteServer == null) {
             phoneRemoteServer = PhoneRemoteServer(
                 onUrlReceived = { urlInput ->
-                    runOnUiThread { loadUrlInActiveTab(normalizeInputToUrl(urlInput)) }
+                    runOnUiThread {
+                        exitAppModeIfActive()
+                        loadUrlInActiveTab(normalizeInputToUrl(urlInput))
+                    }
                 },
                 onRemoteKeyReceived = { keyName ->
                     runOnUiThread { handlePhoneRemoteKey(keyName) }
@@ -1569,7 +1618,14 @@ class MainActivity : AppCompatActivity() {
         if (binding.floatingToolbarWrap.visibility == View.VISIBLE && !activeTab().isHome) {
             scheduleToolbarAutoHide()
         }
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && backLongPressConsumed) {
+            backLongPressConsumed = false
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+                backLongPressConsumed = false
+            }
             val app = activeInstalledApp
             if (app != null) {
                 val isAppMenuKey = event.keyCode == KeyEvent.KEYCODE_MENU ||
@@ -1578,6 +1634,7 @@ class MainActivity : AppCompatActivity() {
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_TOP_MENU ||
                     (event.keyCode == KeyEvent.KEYCODE_BACK && (event.isLongPress || event.repeatCount == 5))
                 if (isAppMenuKey) {
+                    if (event.keyCode == KeyEvent.KEYCODE_BACK) backLongPressConsumed = true
                     showAppModeMenu(app)
                     return true
                 }
@@ -1588,6 +1645,7 @@ class MainActivity : AppCompatActivity() {
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_TOP_MENU ||
                     (event.keyCode == KeyEvent.KEYCODE_BACK && (event.isLongPress || event.repeatCount == 5))
                 ) {
+                    if (event.keyCode == KeyEvent.KEYCODE_BACK) backLongPressConsumed = true
                     if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
                         hideFloatingToolbar()
                     } else {
