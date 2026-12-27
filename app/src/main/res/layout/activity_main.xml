@@ -9,11 +9,11 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- TV Top Navigation & Control Bar -->
+        <!-- Top Browser Navigation & Google Search Bar -->
         <LinearLayout
             android:id="@+id/topToolbar"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="60dp"
             android:background="@color/tv_surface"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -43,12 +43,12 @@
             <EditText
                 android:id="@+id/etUrl"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="42dp"
                 android:layout_marginStart="6dp"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/tv_focus_bg"
-                android:hint="@string/url_hint"
+                android:hint="Search Google or enter URL (Press /)"
                 android:imeOptions="actionGo"
                 android:inputType="textUri"
                 android:maxLines="1"
@@ -118,7 +118,7 @@
             android:progressTint="@color/tv_accent"
             android:visibility="gone" />
 
-        <!-- Main Content Area: Virtual Cursor + WebView + TV Home -->
+        <!-- Main Content Area: Virtual Cursor + WebView + Google TV-Style Home -->
         <com.streamtv.browser.browser.TvCursorLayout
             android:id="@+id/cursorLayout"
             android:layout_width="match_parent"
@@ -130,62 +130,362 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <ScrollView
+            <FrameLayout
                 android:id="@+id/homeContainer"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@color/tv_bg"
-                android:fillViewport="true"
-                android:padding="32dp">
+                android:background="@color/tv_bg">
 
-                <LinearLayout
+                <!-- Full-Bleed Wallpaper (Bing Daily or Gradient) -->
+                <ImageView
+                    android:id="@+id/ivHomeWallpaper"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/app_name"
+                    android:scaleType="centerCrop" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/home_title"
-                        android:textColor="@color/tv_accent"
-                        android:textSize="34sp"
-                        android:textStyle="bold" />
+                <!-- Cinematic Gradient Scrim -->
+                <View
+                    android:id="@+id/homeScrim"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/hero_scrim" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/home_subtitle"
-                        android:textColor="@color/tv_text_secondary"
-                        android:textSize="15sp" />
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fillViewport="true"
+                    android:paddingStart="36dp"
+                    android:paddingTop="20dp"
+                    android:paddingEnd="36dp"
+                    android:paddingBottom="24dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/hint_remote"
-                        android:textColor="#64748B"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="28dp"
-                        android:layout_marginBottom="14dp"
-                        android:text="@string/quick_launch"
-                        android:textColor="@color/tv_text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rvBookmarks"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:nestedScrollingEnabled="false" />
-                </LinearLayout>
-            </ScrollView>
+                        android:orientation="vertical">
+
+                        <!-- Google TV Style Top Pill Nav -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/navForYou"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:layout_marginEnd="10dp"
+                                android:background="@drawable/glass_pill_bg"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="18dp"
+                                android:paddingEnd="18dp"
+                                android:text="For you"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/navStreaming"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:layout_marginEnd="10dp"
+                                android:background="@drawable/glass_pill_bg"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="18dp"
+                                android:paddingEnd="18dp"
+                                android:text="Streaming"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/navGoogle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:layout_marginEnd="10dp"
+                                android:background="@drawable/glass_pill_bg"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="18dp"
+                                android:paddingEnd="18dp"
+                                android:text="Google Search"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="14sp" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="1dp"
+                                android:layout_weight="1" />
+
+                            <TextView
+                                android:id="@+id/btnHomeSearch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:layout_marginEnd="10dp"
+                                android:background="@drawable/glass_pill_bg"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="14dp"
+                                android:text="🔍 Search"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/btnHomeTheme"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:layout_marginEnd="10dp"
+                                android:background="@drawable/glass_pill_bg"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="14dp"
+                                android:text="⚙ Themes"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/btnHomeTour"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:layout_marginEnd="14dp"
+                                android:background="@drawable/glass_pill_bg"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="14dp"
+                                android:text="? Tour"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="13sp" />
+
+                            <ImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_marginEnd="8dp"
+                                android:contentDescription="@string/app_name"
+                                android:src="@drawable/ic_streamdeck_logo" />
+
+                            <TextView
+                                android:id="@+id/tvBrandWordmark"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/app_name"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <!-- Hero Showcase -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="24dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvHeroBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="FEATURED ON STREAMDECKTV"
+                                android:textColor="@color/tv_accent"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvHeroTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="YouTube TV"
+                                android:textColor="@color/tv_text_primary"
+                                android:textSize="38sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvHeroSubtitle"
+                                android:layout_width="560dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="Stream 10-foot video with native D-pad navigation, Google Search, ad blocking, and custom themes."
+                                android:textColor="#CBD5E1"
+                                android:textSize="14sp" />
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnHeroOpen"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="40dp"
+                                    android:layout_marginEnd="12dp"
+                                    android:background="@drawable/glass_pill_bg"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:paddingStart="22dp"
+                                    android:paddingEnd="22dp"
+                                    android:text="▶ Open Featured"
+                                    android:textColor="@color/tv_text_primary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btnHeroSearch"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="40dp"
+                                    android:background="@drawable/glass_pill_bg"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:paddingStart="20dp"
+                                    android:paddingEnd="20dp"
+                                    android:text="Search Google"
+                                    android:textColor="@color/tv_text_primary"
+                                    android:textSize="14sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Row 1: Top picks for you -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="24dp"
+                            android:layout_marginBottom="10dp"
+                            android:text="Top picks for you"
+                            android:textColor="@color/tv_text_primary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvTopPicks"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false" />
+
+                        <!-- Row 2: Your sites & bookmarks (circular icons) -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="20dp"
+                            android:layout_marginBottom="10dp"
+                            android:text="Your sites &amp; bookmarks"
+                            android:textColor="@color/tv_text_primary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvCircleSites"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false" />
+                    </LinearLayout>
+                </ScrollView>
+            </FrameLayout>
         </com.streamtv.browser.browser.TvCursorLayout>
     </LinearLayout>
+
+    <!-- First-Run Interactive Onboarding Tour Overlay -->
+    <FrameLayout
+        android:id="@+id/onboardingOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#D9070A12"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="640dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/tv_card_bg"
+            android:orientation="vertical"
+            android:padding="32dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/ic_streamdeck_logo" />
+
+                <TextView
+                    android:id="@+id/tvOnboardStep"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="WELCOME • STEP 1 OF 4"
+                    android:textColor="@color/tv_accent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvOnboardTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Welcome to StreamDeckTV"
+                android:textColor="@color/tv_text_primary"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvOnboardBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:lineSpacingMultiplier="1.25"
+                android:text="A fast 10-foot TV browser built for remotes and keyboards."
+                android:textColor="#CBD5E1"
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="26dp"
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnOnboardSkip"
+                    style="@style/TvToolbarButton"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:text="Skip" />
+
+                <TextView
+                    android:id="@+id/btnOnboardNext"
+                    style="@style/TvToolbarButton"
+                    android:layout_marginEnd="0dp"
+                    android:paddingStart="22dp"
+                    android:paddingEnd="22dp"
+                    android:text="Next →"
+                    android:textColor="@color/tv_accent"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- Fullscreen HTML5 Video Container -->
     <FrameLayout
