@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "StreamTVBrowser"
+rootProject.name = "StreamDeckTV"
 include(":app")

@@ -162,7 +162,7 @@ class PhoneRemoteServer(
             <html>
             <head>
               <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-              <title>StreamTV Phone Remote</title>
+              <title>StreamDeckTV Phone Remote</title>
               <style>
                 body { font-family: system-ui, sans-serif; background: #0B0F17; color: #F8FAFC; margin: 0; padding: 20px; text-align: center; }
                 h2 { color: #00D4FF; margin-bottom: 16px; }
