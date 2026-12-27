@@ -357,36 +357,119 @@ class MainActivity : AppCompatActivity() {
         var step = 0
         val steps = listOf(
             Triple(
-                "WELCOME • STEP 1 OF 4",
-                "Welcome to StreamDeckTV",
-                "A fast 10-foot TV browser built for Google TV, Android TV remotes, and keyboards.\n\nUse Arrow keys + Enter (or your TV D-pad) to move between rows, pills, and bookmarks."
+                "INTRODUCING STREAMDECKTV",
+                "The web, reimagined for your TV.",
+                "Pick your aesthetic right now — watch the home screen adapt live behind this card."
             ),
             Triple(
-                "GOOGLE SEARCH • STEP 2 OF 4",
-                "Search & Keyboard Shortcuts",
-                "Google is your primary search engine. Press '/' or Ctrl+L anytime to jump to the search bar, or click the Mic button for voice search.\n\nTip: Click 'QR' in the toolbar to type from your phone."
+                "EFFORTLESS NAVIGATION",
+                "Type with your phone. Search with Google.",
+                "Press '/' anytime to search Google, use Arrow keys + Enter to browse rows, or scan a QR code to type from your phone."
             ),
             Triple(
-                "GLASS & NOTHING UI • STEP 3 OF 4",
-                "Themes & Live Wallpapers",
-                "Personalize your home screen under '⚙ Themes':\n• Glass UI (iPhone frosted translucent style)\n• Nothing UI (Monochrome + Nothing Red)\n• Google TV Cinematic\n• Bing Daily Wallpaper or Color Gradients"
+                "BRAVE-STYLE SHIELDS",
+                "Ad-free YouTube & Hotstar.",
+                "Network filtering, JSON player pruning, and IMA ad-SDK blocking run automatically so you just watch."
             ),
             Triple(
-                "TV MODES • STEP 4 OF 4",
-                "Optimized for Streaming Sites",
-                "YouTube automatically opens YouTube TV with native D-pad controls. Hotstar, Twitch, and JioCinema use Spatial D-pad focus.\n\nClick '▶ HD' when a stream is detected to play in native ExoPlayer."
+                "READY TO STREAM",
+                "You're all set.",
+                "Jump straight into YouTube TV, Hotstar, or explore your customized home screen."
             )
         )
+
+        fun addInteractiveChip(label: String, onClick: () -> Unit) {
+            val chip = TextView(this).apply {
+                text = label
+                setTextColor(getColor(R.color.tv_text_primary))
+                textSize = 13f
+                setPadding(28, 16, 28, 16)
+                setBackgroundResource(R.drawable.glass_pill_bg)
+                isFocusable = true
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = 14 }
+                setOnClickListener { onClick() }
+            }
+            binding.onboardInteractiveRow.addView(chip)
+        }
 
         fun renderStep() {
             val (badge, title, body) = steps[step]
             binding.tvOnboardStep.text = badge
             binding.tvOnboardTitle.text = title
             binding.tvOnboardBody.text = body
-            binding.btnOnboardNext.text = if (step == steps.lastIndex) "Get Started ✓" else "Next →"
+            binding.tvOnboardDots.text = (0..steps.lastIndex).joinToString(" ") { idx ->
+                if (idx == step) "●" else "○"
+            }
+            binding.btnOnboardNext.text = if (step == steps.lastIndex) "Start Browsing" else "Continue →"
+
+            binding.onboardInteractiveRow.removeAllViews()
+            when (step) {
+                0 -> {
+                    ThemeManager.UiTheme.values().forEach { t ->
+                        val mark = if (t == themeManager.currentTheme) "✓ " else ""
+                        addInteractiveChip("$mark${t.label}") {
+                            themeManager.currentTheme = t
+                            applyThemeAndWallpaper()
+                            renderStep()
+                        }
+                    }
+                }
+                1 -> {
+                    addInteractiveChip("🔍 Try Google Search") {
+                        themeManager.onboardingCompleted = true
+                        binding.onboardingOverlay.visibility = View.GONE
+                        binding.topToolbar.visibility = View.VISIBLE
+                        binding.etUrl.requestFocus()
+                    }
+                    addInteractiveChip("📱 Pair Phone QR") {
+                        showPhoneRemoteDialog()
+                    }
+                }
+                2 -> {
+                    val shieldState = if (adBlocker.isEnabled) "ON" else "OFF"
+                    addInteractiveChip("🛡 Shields: $shieldState") {
+                        adBlocker.isEnabled = !adBlocker.isEnabled
+                        refreshAdBlockBadge()
+                        renderStep()
+                    }
+                    addInteractiveChip("🖼 Bing Daily Wallpaper") {
+                        themeManager.currentWallpaper = ThemeManager.WallpaperPreset.BING_DAILY
+                        applyThemeAndWallpaper()
+                        Toast.makeText(this, "Bing Daily Wallpaper active", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                3 -> {
+                    addInteractiveChip("▶ Open YouTube TV") {
+                        themeManager.onboardingCompleted = true
+                        binding.onboardingOverlay.visibility = View.GONE
+                        loadUrlInActiveTab("https://www.youtube.com/tv")
+                    }
+                    addInteractiveChip("★ Open Hotstar") {
+                        themeManager.onboardingCompleted = true
+                        binding.onboardingOverlay.visibility = View.GONE
+                        loadUrlInActiveTab("https://www.hotstar.com")
+                    }
+                }
+            }
+
+            // Apple-style subtle fade & slide-up transition
+            binding.onboardingCard.alpha = 0f
+            binding.onboardingCard.translationY = 22f
+            binding.onboardingCard.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(260)
+                .start()
         }
 
         binding.onboardingOverlay.visibility = View.VISIBLE
+        binding.ivOnboardLogo.scaleX = 0.8f
+        binding.ivOnboardLogo.scaleY = 0.8f
+        binding.ivOnboardLogo.animate().scaleX(1f).scaleY(1f).setDuration(350).start()
         renderStep()
         binding.btnOnboardNext.requestFocus()
 
