@@ -59,4 +59,13 @@ class BrowserCoreTests {
         assertFalse(AdBlockRules.isYouTubeAdRequest("https://rr1---sn.googlevideo.com/videoplayback?itag=137&mime=video%2Fmp4"))
         assertFalse(AdBlockRules.isYouTubeAdRequest("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
     }
+
+    @Test
+    fun `hotstar ad and IMA requests are blocked without blocking content`() {
+        assertTrue(AdBlockRules.isHotstarAdRequest("https://bifrost.hotstar.com/v1/events"))
+        assertTrue(AdBlockRules.isHotstarAdRequest("https://adserver.hotstar.com/vast/break"))
+        assertTrue(AdBlockRules.isHotstarAdRequest("https://www.hotstar.com/ssai/manifest.m3u8"))
+        assertTrue(AdBlockRules.isHotstarAdRequest("https://imasdk.googleapis.com/js/sdkloader/ima3.js"))
+        assertFalse(AdBlockRules.isHotstarAdRequest("https://www.hotstar.com/in/shows/123"))
+    }
 }
