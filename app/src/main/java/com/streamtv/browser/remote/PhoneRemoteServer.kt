@@ -3,7 +3,9 @@ package com.streamtv.browser.remote
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.Inet4Address
@@ -77,8 +79,12 @@ class PhoneRemoteServer(
         return "http://$ip:$port/?token=$sessionToken"
     }
 
-    fun generateQrBitmap(content: String, sizePx: Int = 420): Bitmap {
-        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
+    fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap {
+        val hints = mapOf(
+            EncodeHintType.MARGIN to 2,
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M
+        )
+        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565)
         for (x in 0 until sizePx) {
             for (y in 0 until sizePx) {
@@ -155,16 +161,30 @@ class PhoneRemoteServer(
 
     private fun getLocalIpv4(): String? {
         return try {
-            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList() ?: return null
+            val candidates = mutableListOf<Pair<Int, String>>()
             for (intf in interfaces) {
                 if (!intf.isUp || intf.isLoopback) continue
+                val name = intf.name.lowercase()
+                if (name.startsWith("tun") || name.startsWith("tap") ||
+                    name.startsWith("rmnet") || name.startsWith("ppp") ||
+                    name.startsWith("dummy")
+                ) continue
                 for (addr in intf.inetAddresses) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        return addr.hostAddress
+                        val ip = addr.hostAddress ?: continue
+                        val priority = when {
+                            name.startsWith("wlan") -> 0
+                            name.startsWith("eth") -> 1
+                            ip.startsWith("192.168.") -> 2
+                            ip.startsWith("10.") -> 3
+                            else -> 4
+                        }
+                        candidates.add(priority to ip)
                     }
                 }
             }
-            null
+            candidates.minByOrNull { it.first }?.second
         } catch (_: Exception) {
             null
         }
