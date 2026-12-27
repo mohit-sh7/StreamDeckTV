@@ -5,6 +5,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -15,6 +16,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
@@ -467,11 +469,38 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.onboardingOverlay.visibility = View.VISIBLE
-        binding.ivOnboardLogo.scaleX = 0.8f
-        binding.ivOnboardLogo.scaleY = 0.8f
-        binding.ivOnboardLogo.animate().scaleX(1f).scaleY(1f).setDuration(350).start()
-        renderStep()
-        binding.btnOnboardNext.requestFocus()
+        binding.onboardingCard.visibility = View.GONE
+        binding.wvOnboarding.visibility = View.VISIBLE
+        binding.wvOnboarding.alpha = 1f
+        binding.wvOnboarding.apply {
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            removeJavascriptInterface("StreamDeckIntro")
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onContinue() {
+                    runOnUiThread {
+                        binding.wvOnboarding.animate()
+                            .alpha(0f)
+                            .setDuration(250)
+                            .withEndAction {
+                                binding.wvOnboarding.visibility = View.GONE
+                                binding.wvOnboarding.loadUrl("about:blank")
+                                binding.onboardingCard.visibility = View.VISIBLE
+                                binding.ivOnboardLogo.scaleX = 0.8f
+                                binding.ivOnboardLogo.scaleY = 0.8f
+                                binding.ivOnboardLogo.animate().scaleX(1f).scaleY(1f).setDuration(350).start()
+                                renderStep()
+                                binding.btnOnboardNext.requestFocus()
+                            }
+                            .start()
+                    }
+                }
+            }, "StreamDeckIntro")
+            loadUrl("file:///android_asset/welcome.html")
+            requestFocus()
+        }
 
         binding.btnOnboardSkip.setOnClickListener {
             themeManager.onboardingCompleted = true
@@ -1143,6 +1172,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         phoneRemoteServer?.stop()
+        binding.wvOnboarding.destroy()
         tabs.forEach { it.webView?.destroy() }
         super.onDestroy()
     }

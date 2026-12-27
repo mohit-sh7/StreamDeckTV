@@ -409,6 +409,13 @@
         android:focusable="true"
         android:visibility="gone">
 
+        <WebView
+            android:id="@+id/wvOnboarding"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+
         <LinearLayout
             android:id="@+id/onboardingCard"
             android:layout_width="700dp"
@@ -416,7 +423,8 @@
             android:layout_gravity="center"
             android:background="@drawable/tv_card_bg"
             android:orientation="vertical"
-            android:padding="36dp">
+            android:padding="36dp"
+            android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
