@@ -4,137 +4,22 @@
     android:layout_height="match_parent"
     android:background="@color/tv_bg">
 
-    <LinearLayout
+    <!-- Main Content Area: Virtual Cursor + WebView + Home (full-screen so floating bar never jumps layout) -->
+    <com.streamtv.browser.browser.TvCursorLayout
+        android:id="@+id/cursorLayout"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
-        <!-- Top Browser Navigation & Google Search Bar -->
-        <LinearLayout
-            android:id="@+id/topToolbar"
+        <FrameLayout
+            android:id="@+id/webViewContainer"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:background="@color/tv_surface"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            android:layout_height="match_parent" />
 
-            <TextView
-                android:id="@+id/btnBack"
-                style="@style/TvToolbarButton"
-                android:text="◀" />
-
-            <TextView
-                android:id="@+id/btnForward"
-                style="@style/TvToolbarButton"
-                android:text="▶" />
-
-            <TextView
-                android:id="@+id/btnReload"
-                style="@style/TvToolbarButton"
-                android:text="↻" />
-
-            <TextView
-                android:id="@+id/btnHome"
-                style="@style/TvToolbarButton"
-                android:text="⌂" />
-
-            <EditText
-                android:id="@+id/etUrl"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/tv_focus_bg"
-                android:hint="Search Google or enter URL (Press /)"
-                android:imeOptions="actionGo"
-                android:inputType="textUri"
-                android:maxLines="1"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:singleLine="true"
-                android:textColor="@color/tv_text_primary"
-                android:textColorHint="@color/tv_text_secondary"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/btnVoice"
-                style="@style/TvToolbarButton"
-                android:text="🎤" />
-
-            <TextView
-                android:id="@+id/btnPlayNative"
-                style="@style/TvToolbarButton"
-                android:text="▶ HD"
-                android:textColor="@color/tv_accent"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/btnBookmarkPage"
-                style="@style/TvToolbarButton"
-                android:text="★" />
-
-            <TextView
-                android:id="@+id/btnCursorMode"
-                style="@style/TvToolbarButton"
-                android:text="Mode: Cursor" />
-
-            <TextView
-                android:id="@+id/btnAdBlock"
-                style="@style/TvToolbarButton"
-                android:text="AdBlock: 0" />
-
-            <TextView
-                android:id="@+id/btnTabs"
-                style="@style/TvToolbarButton"
-                android:text="Tabs (1)" />
-
-            <TextView
-                android:id="@+id/btnExtensions"
-                style="@style/TvToolbarButton"
-                android:text="Ext" />
-
-            <TextView
-                android:id="@+id/btnPhoneRemote"
-                style="@style/TvToolbarButton"
-                android:text="QR" />
-
-            <TextView
-                android:id="@+id/btnHistory"
-                style="@style/TvToolbarButton"
-                android:layout_marginEnd="0dp"
-                android:text="History" />
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/progressBar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <FrameLayout
+            android:id="@+id/homeContainer"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:indeterminate="false"
-            android:max="100"
-            android:progressTint="@color/tv_accent"
-            android:visibility="gone" />
-
-        <!-- Main Content Area: Virtual Cursor + WebView + Google TV-Style Home -->
-        <com.streamtv.browser.browser.TvCursorLayout
-            android:id="@+id/cursorLayout"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <FrameLayout
-                android:id="@+id/webViewContainer"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-            <FrameLayout
-                android:id="@+id/homeContainer"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@color/tv_bg">
+            android:layout_height="match_parent"
+            android:background="@color/tv_bg">
 
                 <!-- Full-Bleed Wallpaper (Bing Daily or Gradient) -->
                 <ImageView
@@ -234,7 +119,7 @@
                                 android:gravity="center"
                                 android:paddingStart="14dp"
                                 android:paddingEnd="14dp"
-                                android:text="⚙ Themes"
+                                android:text="Design"
                                 android:textColor="@color/tv_text_primary"
                                 android:textSize="13sp" />
 
@@ -466,7 +351,7 @@
                                         android:id="@+id/tvEngineDuckDuckGo"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="DuckDuckGo"
+                                        android:text="Safari"
                                         android:textColor="@color/tv_text_primary"
                                         android:textSize="13sp"
                                         android:textStyle="bold" />
@@ -512,7 +397,281 @@
                     </LinearLayout>
                 </ScrollView>
             </FrameLayout>
-        </com.streamtv.browser.browser.TvCursorLayout>
+    </com.streamtv.browser.browser.TvCursorLayout>
+
+    <ProgressBar
+        android:id="@+id/progressBar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_gravity="top"
+        android:indeterminate="false"
+        android:max="100"
+        android:progressTint="@color/tv_accent"
+        android:visibility="gone" />
+
+    <!-- Floating Auto-Hide Icon Toolbar + Focused Button Tooltip -->
+    <LinearLayout
+        android:id="@+id/floatingToolbarWrap"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="14dp"
+        android:elevation="16dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/topToolbar"
+            android:layout_width="wrap_content"
+            android:layout_height="60dp"
+            android:background="@drawable/toolbar_pill_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp">
+
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Back"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_back" />
+
+            <ImageButton
+                android:id="@+id/btnForward"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Forward"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_forward" />
+
+            <ImageButton
+                android:id="@+id/btnReload"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Reload"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_reload" />
+
+            <ImageButton
+                android:id="@+id/btnHome"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Home"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_home" />
+
+            <!-- Integrated Search Box + Voice + Bookmark -->
+            <LinearLayout
+                android:layout_width="310dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/toolbar_search_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="4dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginEnd="8dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_search_glass" />
+
+                <EditText
+                    android:id="@+id/etUrl"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="Search or type a URL"
+                    android:imeOptions="actionGo"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="#F5F5F7"
+                    android:textColorHint="#C5CAD8"
+                    android:textSize="13sp" />
+
+                <ImageButton
+                    android:id="@+id/btnVoice"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/toolbar_btn_bg"
+                    android:contentDescription="Voice search"
+                    android:focusable="true"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_mic_glass" />
+
+                <ImageButton
+                    android:id="@+id/btnBookmarkPage"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/toolbar_btn_bg"
+                    android:contentDescription="Bookmark"
+                    android:focusable="true"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_tb_bookmark" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnPlayNative"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="HD"
+                android:textColor="#64D2FF"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/btnCursorMode"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Cursor mode"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_cursor" />
+
+            <FrameLayout
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp">
+
+                <ImageButton
+                    android:id="@+id/btnAdBlock"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="@drawable/toolbar_btn_bg"
+                    android:contentDescription="Ads blocked: 0"
+                    android:focusable="true"
+                    android:src="@drawable/ic_tb_shield" />
+
+                <TextView
+                    android:id="@+id/tvAdBlockBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="15dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="1dp"
+                    android:background="@drawable/toolbar_badge_bg"
+                    android:gravity="center"
+                    android:minWidth="15dp"
+                    android:paddingStart="3dp"
+                    android:paddingEnd="3dp"
+                    android:text="0"
+                    android:textColor="#000000"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp">
+
+                <ImageButton
+                    android:id="@+id/btnTabs"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="@drawable/toolbar_btn_bg"
+                    android:contentDescription="Tabs"
+                    android:focusable="true"
+                    android:src="@drawable/ic_tb_tabs" />
+
+                <TextView
+                    android:id="@+id/tvTabsBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="15dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="1dp"
+                    android:background="@drawable/toolbar_badge_bg"
+                    android:gravity="center"
+                    android:minWidth="15dp"
+                    android:paddingStart="3dp"
+                    android:paddingEnd="3dp"
+                    android:text="1"
+                    android:textColor="#000000"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <ImageButton
+                android:id="@+id/btnExtensions"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Extensions"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_ext" />
+
+            <ImageButton
+                android:id="@+id/btnPhoneRemote"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Phone remote (QR)"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_qr" />
+
+            <ImageButton
+                android:id="@+id/btnDesign"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="Design"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_design" />
+
+            <ImageButton
+                android:id="@+id/btnHistory"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="History"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_history" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvToolbarTooltip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/glass_pill_bg"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Apple-Style Interactive Onboarding Tour Overlay -->

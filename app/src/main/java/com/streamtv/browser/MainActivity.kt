@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.speech.RecognizerIntent
 import android.view.Gravity
@@ -25,6 +27,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -57,6 +60,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adBlocker: AdBlocker
     private lateinit var extensionManager: ExtensionManager
     private lateinit var themeManager: ThemeManager
+    private val toolbarHandler = Handler(Looper.getMainLooper())
+    private val autoHideToolbarRunnable = Runnable {
+        if (!activeTab().isHome && !binding.etUrl.hasFocus()) {
+            hideFloatingToolbar()
+        }
+    }
     private lateinit var heroCardAdapter: HeroCardAdapter
     private lateinit var circleSiteAdapter: CircleSiteAdapter
 
@@ -192,10 +201,97 @@ class MainActivity : AppCompatActivity() {
         binding.btnPhoneRemote.setOnClickListener {
             showPhoneRemoteDialog()
         }
+        binding.btnDesign.setOnClickListener {
+            showThemeAndWallpaperDialog()
+        }
         binding.btnHistory.setOnClickListener {
             showHistoryDialog()
         }
+        binding.etUrl.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+            } else {
+                scheduleToolbarAutoHide()
+            }
+        }
+        val toolbarButtons: List<ImageButton> = listOf(
+            binding.btnBack,
+            binding.btnForward,
+            binding.btnReload,
+            binding.btnHome,
+            binding.btnVoice,
+            binding.btnBookmarkPage,
+            binding.btnCursorMode,
+            binding.btnAdBlock,
+            binding.btnTabs,
+            binding.btnExtensions,
+            binding.btnPhoneRemote,
+            binding.btnDesign,
+            binding.btnHistory
+        )
+        toolbarButtons.forEach { btn ->
+            btn.setOnFocusChangeListener { v, hasFocus ->
+                val ib = v as ImageButton
+                if (hasFocus) {
+                    ib.setColorFilter(Color.BLACK)
+                    binding.tvToolbarTooltip.text = ib.contentDescription
+                    binding.tvToolbarTooltip.visibility = View.VISIBLE
+                    scheduleToolbarAutoHide()
+                } else {
+                    ib.setColorFilter(Color.parseColor("#F5F5F7"))
+                    if (toolbarButtons.none { it.hasFocus() }) {
+                        binding.tvToolbarTooltip.visibility = View.GONE
+                    }
+                }
+            }
+        }
+        binding.cursorLayout.onTopEdgeReached = {
+            if (!activeTab().isHome && binding.floatingToolbarWrap.visibility != View.VISIBLE) {
+                showFloatingToolbar(focusSearch = false)
+            }
+        }
         refreshAdBlockBadge()
+    }
+
+    private fun showFloatingToolbar(focusSearch: Boolean = true) {
+        toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+        if (binding.floatingToolbarWrap.visibility != View.VISIBLE) {
+            binding.floatingToolbarWrap.visibility = View.VISIBLE
+            binding.floatingToolbarWrap.translationY = -120f
+            binding.floatingToolbarWrap.alpha = 0f
+            binding.floatingToolbarWrap.animate()
+                .translationY(0f)
+                .alpha(1f)
+                .setDuration(200)
+                .start()
+        }
+        if (focusSearch) {
+            binding.etUrl.requestFocus()
+        }
+        scheduleToolbarAutoHide()
+    }
+
+    private fun hideFloatingToolbar() {
+        toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+        binding.tvToolbarTooltip.visibility = View.GONE
+        if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
+            binding.floatingToolbarWrap.animate()
+                .translationY(-120f)
+                .alpha(0f)
+                .setDuration(180)
+                .withEndAction {
+                    binding.floatingToolbarWrap.visibility = View.GONE
+                    activeTab().webView?.requestFocus()
+                }
+                .start()
+        }
+    }
+
+    private fun scheduleToolbarAutoHide() {
+        toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+        if (!activeTab().isHome && !binding.etUrl.hasFocus()) {
+            toolbarHandler.postDelayed(autoHideToolbarRunnable, 4000L)
+        }
     }
 
     private fun setupHomeGrid() {
@@ -255,8 +351,7 @@ class MainActivity : AppCompatActivity() {
             loadUrlInActiveTab(themeManager.currentSearchEngine.homepageUrl)
         }
         binding.btnHomeSearch.setOnClickListener {
-            binding.topToolbar.visibility = View.VISIBLE
-            binding.etUrl.requestFocus()
+            showFloatingToolbar(focusSearch = true)
         }
         binding.btnHomeVoice.setOnClickListener {
             launchVoiceSearch()
@@ -270,11 +365,11 @@ class MainActivity : AppCompatActivity() {
         binding.pillEngineGoogle.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.GOOGLE) }
         binding.pillEngineYahoo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.YAHOO) }
         binding.pillEngineBing.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.BING) }
-        binding.pillEngineDuckDuckGo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.DUCKDUCKGO) }
+        binding.pillEngineDuckDuckGo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.SAFARI) }
         SiteLogoHelper.bindLogo(binding.ivEngineGoogle, ThemeManager.SearchEngine.GOOGLE.homepageUrl)
         SiteLogoHelper.bindLogo(binding.ivEngineYahoo, ThemeManager.SearchEngine.YAHOO.homepageUrl)
         SiteLogoHelper.bindLogo(binding.ivEngineBing, ThemeManager.SearchEngine.BING.homepageUrl)
-        SiteLogoHelper.bindLogo(binding.ivEngineDuckDuckGo, ThemeManager.SearchEngine.DUCKDUCKGO.homepageUrl)
+        SiteLogoHelper.bindLogo(binding.ivEngineDuckDuckGo, ThemeManager.SearchEngine.SAFARI.homepageUrl)
         updateSearchEngineUi()
     }
 
@@ -293,7 +388,7 @@ class MainActivity : AppCompatActivity() {
             ThemeManager.SearchEngine.GOOGLE to Pair(binding.pillEngineGoogle, binding.tvEngineGoogle),
             ThemeManager.SearchEngine.YAHOO to Pair(binding.pillEngineYahoo, binding.tvEngineYahoo),
             ThemeManager.SearchEngine.BING to Pair(binding.pillEngineBing, binding.tvEngineBing),
-            ThemeManager.SearchEngine.DUCKDUCKGO to Pair(binding.pillEngineDuckDuckGo, binding.tvEngineDuckDuckGo)
+            ThemeManager.SearchEngine.SAFARI to Pair(binding.pillEngineDuckDuckGo, binding.tvEngineDuckDuckGo)
         )
         pills.forEach { (engine, views) ->
             val (pill, label) = views
@@ -349,46 +444,62 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyThemeAndWallpaper() {
         val theme = themeManager.currentTheme
-        val pillBg = when (theme) {
-            ThemeManager.UiTheme.GLASS_IOS -> R.drawable.glass_pill_bg
-            ThemeManager.UiTheme.NOTHING_OS -> R.drawable.nothing_pill_bg
-            ThemeManager.UiTheme.GOOGLE_TV -> R.drawable.gtv_pill_bg
-        }
+        val density = resources.displayMetrics.density
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val textSecondary = Color.parseColor(theme.textSecondaryHex)
+        val typeface = themeManager.typefaceFor(theme)
+
+        binding.homeContainer.background = themeManager.createBackgroundDrawable(theme)
+        binding.homeScrim.visibility = if (theme.isLight) View.GONE else View.VISIBLE
+        binding.tvBrandWordmark.setTextColor(textPrimary)
+        binding.tvBrandWordmark.typeface = typeface
+        binding.tvHeroTitle.setTextColor(textPrimary)
+        binding.tvHeroTitle.typeface = typeface
+        binding.tvHomeSearchPrompt.setTextColor(textSecondary)
+        binding.tvHomeSearchPrompt.typeface = typeface
+
         listOf(
             binding.navForYou,
             binding.navStreaming,
             binding.navGoogle,
-            binding.btnHomeSearch,
             binding.btnHomeTheme,
             binding.btnHomeTour
-        ).forEach { it.setBackgroundResource(pillBg) }
+        ).forEach { pill ->
+            pill.background = themeManager.createSurfaceDrawable(theme, density)
+            pill.setTextColor(textPrimary)
+            pill.typeface = typeface
+        }
+        binding.btnHomeSearch.background = themeManager.createSurfaceDrawable(theme, density, focused = false)
 
         val preset = themeManager.currentWallpaper
-        binding.ivHomeWallpaper.setImageDrawable(themeManager.createGradientDrawable(preset))
         if (preset == ThemeManager.WallpaperPreset.BING_DAILY) {
+            binding.ivHomeWallpaper.visibility = View.VISIBLE
+            binding.ivHomeWallpaper.setImageDrawable(themeManager.createBackgroundDrawable(theme))
             themeManager.fetchBingDailyWallpaper { bmp ->
                 if (bmp != null) {
                     runOnUiThread { binding.ivHomeWallpaper.setImageBitmap(bmp) }
                 }
             }
+        } else {
+            binding.ivHomeWallpaper.setImageDrawable(themeManager.createBackgroundDrawable(theme))
         }
     }
 
     private fun showThemeAndWallpaperDialog() {
         val themes = ThemeManager.UiTheme.values()
         val themeLabels = themes.map {
-            val mark = if (it == themeManager.currentTheme) "● " else ""
-            "$mark${it.label} — ${it.description}"
+            val mark = if (it == themeManager.currentTheme) "● " else "   "
+            "$mark${it.label}"
         }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("Appearance: Theme & Wallpaper")
+            .setTitle("Choose your look")
             .setItems(themeLabels) { _, which ->
                 themeManager.currentTheme = themes[which]
                 applyThemeAndWallpaper()
-                Toast.makeText(this, "Theme: ${themes[which].label}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Design: ${themes[which].label}", Toast.LENGTH_SHORT).show()
             }
-            .setPositiveButton("Change Wallpaper") { _, _ ->
+            .setPositiveButton("Wallpaper") { _, _ ->
                 showWallpaperPickerDialog()
             }
             .setNegativeButton("Close", null)
@@ -482,8 +593,7 @@ class MainActivity : AppCompatActivity() {
                     addInteractiveChip("🔍 Try Google Search") {
                         themeManager.onboardingCompleted = true
                         binding.onboardingOverlay.visibility = View.GONE
-                        binding.topToolbar.visibility = View.VISIBLE
-                        binding.etUrl.requestFocus()
+                        showFloatingToolbar(focusSearch = true)
                     }
                     addInteractiveChip("📱 Pair Phone QR") {
                         showPhoneRemoteDialog()
@@ -537,23 +647,34 @@ class MainActivity : AppCompatActivity() {
             removeJavascriptInterface("StreamDeckIntro")
             addJavascriptInterface(object {
                 @JavascriptInterface
-                fun onContinue() {
+                fun onComplete(designId: String, searchId: String) {
                     runOnUiThread {
+                        val pickedTheme = ThemeManager.UiTheme.values().firstOrNull { it.id == designId }
+                            ?: ThemeManager.UiTheme.SOFT_DARK
+                        val pickedEngine = ThemeManager.SearchEngine.values().firstOrNull { it.id == searchId }
+                            ?: ThemeManager.SearchEngine.GOOGLE
+                        themeManager.currentTheme = pickedTheme
+                        themeManager.currentSearchEngine = pickedEngine
+                        themeManager.onboardingCompleted = true
+                        applyThemeAndWallpaper()
+                        updateSearchEngineUi()
+
                         binding.wvOnboarding.animate()
                             .alpha(0f)
                             .setDuration(250)
                             .withEndAction {
                                 binding.wvOnboarding.visibility = View.GONE
                                 binding.wvOnboarding.loadUrl("about:blank")
-                                binding.onboardingCard.visibility = View.VISIBLE
-                                binding.ivOnboardLogo.scaleX = 0.8f
-                                binding.ivOnboardLogo.scaleY = 0.8f
-                                binding.ivOnboardLogo.animate().scaleX(1f).scaleY(1f).setDuration(350).start()
-                                renderStep()
-                                binding.btnOnboardNext.requestFocus()
+                                binding.onboardingOverlay.visibility = View.GONE
+                                binding.btnHomeSearch.requestFocus()
                             }
                             .start()
                     }
+                }
+
+                @JavascriptInterface
+                fun onContinue() {
+                    onComplete("soft_dark", themeManager.currentSearchEngine.id)
                 }
             }, "StreamDeckIntro")
             loadUrl("file:///android_asset/welcome.html")
@@ -583,8 +704,9 @@ class MainActivity : AppCompatActivity() {
             if (tab != null && !tab.isHome) tab.webView else null
         }
         binding.cursorLayout.onTopEdgeReached = {
-            binding.topToolbar.visibility = View.VISIBLE
-            binding.etUrl.requestFocus()
+            if (!activeTab().isHome) {
+                showFloatingToolbar(focusSearch = true)
+            }
         }
     }
 
@@ -609,14 +731,20 @@ class MainActivity : AppCompatActivity() {
             binding.homeContainer.visibility = View.VISIBLE
             binding.etUrl.setText("")
             binding.progressBar.visibility = View.GONE
+            toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+            binding.floatingToolbarWrap.visibility = View.VISIBLE
+            binding.floatingToolbarWrap.translationY = 0f
+            binding.floatingToolbarWrap.alpha = 1f
         } else {
             binding.homeContainer.visibility = View.GONE
             val wv = ensureWebView(tab)
             binding.webViewContainer.addView(wv)
             binding.etUrl.setText(tab.url)
             applyInputMode(SiteProfileManager.resolveProfile(tab.url).inputMode)
+            toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+            binding.floatingToolbarWrap.visibility = View.GONE
         }
-        binding.btnTabs.text = "Tabs (${tabs.size})"
+        binding.tvTabsBadge.text = "${tabs.size}"
         refreshNativeStreamButton()
         binding.cursorLayout.invalidate()
     }
@@ -629,16 +757,24 @@ class MainActivity : AppCompatActivity() {
         binding.webViewContainer.removeAllViews()
         binding.etUrl.setText("")
         binding.progressBar.visibility = View.GONE
+        toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+        binding.floatingToolbarWrap.visibility = View.VISIBLE
+        binding.floatingToolbarWrap.translationY = 0f
+        binding.floatingToolbarWrap.alpha = 1f
         binding.cursorLayout.invalidate()
     }
 
     private fun applyInputMode(mode: SiteProfileManager.InputMode) {
         currentInputMode = mode
         binding.cursorLayout.cursorEnabled = (mode == SiteProfileManager.InputMode.CURSOR)
-        binding.btnCursorMode.text = when (mode) {
-            SiteProfileManager.InputMode.NATIVE_DPAD -> "Mode: TV D-Pad"
-            SiteProfileManager.InputMode.SPATIAL_DPAD -> "Mode: Spatial"
-            SiteProfileManager.InputMode.CURSOR -> "Mode: Cursor"
+        val label = when (mode) {
+            SiteProfileManager.InputMode.NATIVE_DPAD -> "TV D-Pad mode"
+            SiteProfileManager.InputMode.SPATIAL_DPAD -> "Spatial D-Pad mode"
+            SiteProfileManager.InputMode.CURSOR -> "Cursor mode"
+        }
+        binding.btnCursorMode.contentDescription = label
+        if (binding.btnCursorMode.hasFocus()) {
+            binding.tvToolbarTooltip.text = label
         }
     }
 
@@ -658,6 +794,9 @@ class MainActivity : AppCompatActivity() {
         }
         applyInputMode(profile.inputMode)
 
+        toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+        binding.floatingToolbarWrap.visibility = View.GONE
+        binding.tvToolbarTooltip.visibility = View.GONE
         binding.homeContainer.visibility = View.GONE
         if (wv.parent == null) {
             binding.webViewContainer.removeAllViews()
@@ -844,7 +983,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshAdBlockBadge() {
         val status = if (adBlocker.isEnabled) "${adBlocker.blockedCount.get()}" else "OFF"
-        binding.btnAdBlock.text = "AdBlock: $status"
+        binding.tvAdBlockBadge.text = status
+        binding.btnAdBlock.contentDescription = "Ads blocked: $status"
     }
 
     private fun refreshNativeStreamButton() {
@@ -1118,10 +1258,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (binding.floatingToolbarWrap.visibility == View.VISIBLE && !activeTab().isHome) {
+            scheduleToolbarAutoHide()
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.keyCode == KeyEvent.KEYCODE_MENU) {
-                binding.topToolbar.visibility =
-                    if (binding.topToolbar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
+                    hideFloatingToolbar()
+                } else {
+                    showFloatingToolbar(focusSearch = true)
+                }
                 return true
             }
             val isEditingText = currentFocus is EditText
@@ -1129,8 +1275,7 @@ class MainActivity : AppCompatActivity() {
             if ((event.keyCode == KeyEvent.KEYCODE_SLASH && !isEditingText) ||
                 (isCtrl && event.keyCode == KeyEvent.KEYCODE_L)
             ) {
-                binding.topToolbar.visibility = View.VISIBLE
-                binding.etUrl.requestFocus()
+                showFloatingToolbar(focusSearch = true)
                 binding.etUrl.selectAll()
                 return true
             }
@@ -1177,6 +1322,12 @@ class MainActivity : AppCompatActivity() {
                 }
                 SiteProfileManager.InputMode.SPATIAL_DPAD -> {
                     if (wv != null && event.action == KeyEvent.ACTION_DOWN) {
+                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && wv.scrollY == 0 &&
+                            binding.floatingToolbarWrap.visibility != View.VISIBLE
+                        ) {
+                            showFloatingToolbar(focusSearch = true)
+                            return true
+                        }
                         val dir = when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP -> "UP"
                             KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
@@ -1216,6 +1367,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val tab = activeTab()
+        if (!tab.isHome && binding.floatingToolbarWrap.visibility == View.VISIBLE) {
+            hideFloatingToolbar()
+            return
+        }
         val wv = tab.webView
         if (!tab.isHome && wv != null && wv.canGoBack()) {
             wv.goBack()
