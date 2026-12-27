@@ -54,7 +54,9 @@
       border-radius: 21px;
       background: rgba(255,255,255,0.12);
       color: #F5F5F7;
-      font: 600 14px inherit;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 14px;
       cursor: pointer;
     }
     .skip-btn:focus {
@@ -140,7 +142,9 @@
       align-items: center;
       gap: 10px;
       padding: 0 16px;
-      font: 600 14px inherit;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 14px;
       background: #1C1C1E;
       color: #F5F5F7;
       cursor: pointer;
@@ -173,7 +177,9 @@
       width: 150px;
       border: 0;
       border-radius: 25px;
-      font: 600 16px inherit;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 16px;
       background: #1C1C1E;
       color: #F5F5F7;
       cursor: pointer;
@@ -195,7 +201,9 @@
       border-radius: 25px;
       background: #F5F5F7;
       color: #000000;
-      font: 600 17px inherit;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 17px;
       box-shadow: 0 0 0 4px rgba(255,255,255,0.22);
       cursor: pointer;
       animation: rise 0.7s both, glow 2.8s 4s ease-in-out infinite;
@@ -269,9 +277,14 @@
         { id: 'safari', name: 'Safari' }
       ];
 
+      var params = new URLSearchParams(window.location.search || '');
+      var initLook = params.get('look') || 'soft_dark';
+      var initSearch = params.get('search') || 'google';
+      var isReopen = params.get('reopen') === '1';
+
       var step = 0;
-      var lookIdx = 0; // Soft dark default
-      var engineIdx = 0; // Google default
+      var lookIdx = Math.max(0, looks.findIndex(function (l) { return l.id === initLook; }));
+      var engineIdx = Math.max(0, engines.findIndex(function (e) { return e.id === initSearch; }));
       var moved = false;
 
       var stage = document.getElementById('stage');
@@ -279,8 +292,8 @@
       var btnSkip = document.getElementById('btnSkip');
 
       function finish(skippedBeforeLook) {
-        var chosenLook = skippedBeforeLook ? 'soft_dark' : looks[lookIdx].id;
-        var chosenEngine = engines[engineIdx].id;
+        var chosenLook = (skippedBeforeLook && !isReopen) ? 'soft_dark' : (skippedBeforeLook && isReopen ? initLook : looks[lookIdx].id);
+        var chosenEngine = (skippedBeforeLook && isReopen) ? initSearch : engines[engineIdx].id;
         if (window.StreamDeckIntro && typeof window.StreamDeckIntro.onComplete === 'function') {
           window.StreamDeckIntro.onComplete(chosenLook, chosenEngine);
         } else if (window.StreamDeckIntro && typeof window.StreamDeckIntro.onContinue === 'function') {

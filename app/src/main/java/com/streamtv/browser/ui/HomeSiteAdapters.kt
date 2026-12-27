@@ -1,6 +1,8 @@
 package com.streamtv.browser.ui
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -13,10 +15,11 @@ import com.streamtv.browser.R
 import com.streamtv.browser.model.Bookmark
 
 /**
- * Horizontal "Top picks" glass card row adapter with real site logos.
+ * Horizontal "Top picks" card row adapter styled by the active UiTheme.
  */
 class HeroCardAdapter(
     private var items: List<Bookmark>,
+    private val themeManager: ThemeManager,
     private val onClick: (Bookmark) -> Unit,
     private val onFocusChanged: (Bookmark) -> Unit,
     private val onLongClick: (Bookmark) -> Unit
@@ -37,21 +40,29 @@ class HeroCardAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = items[position]
+        val theme = themeManager.currentTheme
+        val density = holder.itemView.resources.displayMetrics.density
+        val typeface = themeManager.typefaceFor(theme)
+
+        holder.itemView.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
         holder.tvTitle.text = item.title
+        holder.tvTitle.setTextColor(Color.parseColor(theme.textPrimaryHex))
+        holder.tvTitle.typeface = typeface
+
         holder.tvUrl.text = item.url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+        holder.tvUrl.setTextColor(Color.parseColor(theme.textSecondaryHex))
+        holder.tvUrl.typeface = typeface
+
+        holder.accentBar.setBackgroundColor(Color.parseColor(theme.accentHex))
         SiteLogoHelper.bindLogo(holder.ivSiteLogo, item.url)
-        try {
-            holder.accentBar.setBackgroundColor(Color.parseColor(item.accentHex))
-        } catch (_: Exception) {
-            holder.accentBar.setBackgroundColor(Color.parseColor("#FF2D2D"))
-        }
+
         holder.itemView.setOnClickListener { onClick(item) }
         holder.itemView.setOnLongClickListener {
             onLongClick(item)
             true
         }
         holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.06f else 1f).scaleY(if (hasFocus) 1.06f else 1f)
+            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
                 .setDuration(130).start()
             if (hasFocus) onFocusChanged(item)
         }
@@ -66,10 +77,11 @@ class HeroCardAdapter(
 }
 
 /**
- * Horizontal glass site cards ("Your sites & bookmarks") with real logos + "+ Add site" card.
+ * Horizontal site cards ("Your sites & bookmarks") styled by the active UiTheme, plus "+ Add site".
  */
 class CircleSiteAdapter(
     private var items: List<Bookmark>,
+    private val themeManager: ThemeManager,
     private val onClick: (Bookmark) -> Unit,
     private val onLongClick: (Bookmark) -> Unit,
     private val onAddClick: (() -> Unit)? = null
@@ -89,17 +101,25 @@ class CircleSiteAdapter(
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
+        val theme = themeManager.currentTheme
+        val density = holder.itemView.resources.displayMetrics.density
+        val typeface = themeManager.typefaceFor(theme)
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val textSecondary = Color.parseColor(theme.textSecondaryHex)
+
         if (onAddClick != null && position == items.size) {
             holder.root.gravity = Gravity.CENTER
-            holder.root.setBackgroundResource(R.drawable.dashed_add_card_bg)
+            holder.root.background = createAddCardDrawable(theme, density)
             holder.ivSiteLogo.visibility = View.GONE
             holder.tvSiteDomain.visibility = View.GONE
             holder.tvSiteName.gravity = Gravity.CENTER
             holder.tvSiteName.text = "+ Add site"
+            holder.tvSiteName.setTextColor(textPrimary)
+            holder.tvSiteName.typeface = typeface
             holder.itemView.setOnClickListener { onAddClick.invoke() }
             holder.itemView.setOnLongClickListener(null)
             holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-                v.animate().scaleX(if (hasFocus) 1.06f else 1f).scaleY(if (hasFocus) 1.06f else 1f)
+                v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
                     .setDuration(130).start()
             }
             return
@@ -107,12 +127,18 @@ class CircleSiteAdapter(
 
         val item = items[position]
         holder.root.gravity = Gravity.TOP
-        holder.root.setBackgroundResource(R.drawable.tv_card_bg)
+        holder.root.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
         holder.ivSiteLogo.visibility = View.VISIBLE
         holder.tvSiteDomain.visibility = View.VISIBLE
         holder.tvSiteName.gravity = Gravity.START
         holder.tvSiteName.text = item.title
+        holder.tvSiteName.setTextColor(textPrimary)
+        holder.tvSiteName.typeface = typeface
+
         holder.tvSiteDomain.text = item.url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+        holder.tvSiteDomain.setTextColor(textSecondary)
+        holder.tvSiteDomain.typeface = typeface
+
         SiteLogoHelper.bindLogo(holder.ivSiteLogo, item.url)
 
         holder.itemView.setOnClickListener { onClick(item) }
@@ -121,8 +147,30 @@ class CircleSiteAdapter(
             true
         }
         holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.06f else 1f).scaleY(if (hasFocus) 1.06f else 1f)
+            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
                 .setDuration(130).start()
+        }
+    }
+
+    private fun createAddCardDrawable(theme: ThemeManager.UiTheme, density: Float): StateListDrawable {
+        val radiusPx = theme.cornerDp * density
+        val dashPx = 6f * density
+        val focused = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(Color.parseColor(theme.surfaceHex))
+            setStroke((2.5f * density).toInt(), Color.parseColor(theme.accentHex))
+        }
+        val normal = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(Color.TRANSPARENT)
+            setStroke((1.5f * density).toInt(), Color.parseColor(theme.textSecondaryHex), dashPx, dashPx)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), focused)
+            addState(intArrayOf(android.R.attr.state_pressed), focused)
+            addState(intArrayOf(), normal)
         }
     }
 

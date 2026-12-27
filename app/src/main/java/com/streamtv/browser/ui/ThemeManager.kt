@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -104,7 +105,7 @@ class ThemeManager(context: Context) {
         val radiusPx = theme.cornerDp * density
         val strokePx = if (focused) (2.5f * density).toInt() else (theme.borderWidthDp * density).toInt()
         val strokeColor = if (focused) {
-            if (theme.isLight) Color.parseColor(theme.accentHex) else Color.WHITE
+            Color.parseColor(theme.accentHex)
         } else {
             Color.parseColor(theme.borderHex)
         }
@@ -115,6 +116,49 @@ class ThemeManager(context: Context) {
             if (strokePx > 0) setStroke(strokePx, strokeColor)
         }
     }
+
+    fun createInteractiveSurfaceDrawable(
+        theme: UiTheme,
+        density: Float,
+        isActive: Boolean = false
+    ): StateListDrawable {
+        val radiusPx = theme.cornerDp * density
+        val focusStrokeColor = if (theme == UiTheme.BRUTALIST) Color.BLACK else Color.parseColor(theme.accentHex)
+        val focusFillColor = if (isActive) {
+            Color.parseColor(theme.accentHex)
+        } else {
+            Color.parseColor(theme.surfaceHex)
+        }
+        val focusedDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(focusFillColor)
+            setStroke((2.5f * density).toInt(), focusStrokeColor)
+        }
+
+        val normalFillColor = if (isActive) {
+            Color.parseColor(theme.accentHex)
+        } else {
+            Color.parseColor(theme.surfaceHex)
+        }
+        val normalStrokePx = (theme.borderWidthDp * density).toInt()
+        val normalDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(normalFillColor)
+            if (normalStrokePx > 0) setStroke(normalStrokePx, Color.parseColor(theme.borderHex))
+        }
+
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
+            addState(intArrayOf(android.R.attr.state_pressed), focusedDrawable)
+            addState(intArrayOf(), normalDrawable)
+        }
+    }
+
+    fun dialogThemeRes(theme: UiTheme): Int =
+        if (theme.isLight) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+        else android.R.style.Theme_DeviceDefault_Dialog_Alert
 
     fun createBackgroundDrawable(theme: UiTheme): GradientDrawable {
         val colors = when (theme) {
