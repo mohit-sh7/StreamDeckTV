@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import com.streamtv.browser.R
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,13 +33,13 @@ class ThemeManager(context: Context) {
     enum class SearchEngine(
         val id: String,
         val label: String,
-        val searchUrlPrefix: String,
-        val logoRes: Int
+        val homepageUrl: String,
+        val searchUrlPrefix: String
     ) {
-        GOOGLE("google", "Google", "https://www.google.com/search?q=", R.drawable.ic_logo_google),
-        YAHOO("yahoo", "Yahoo", "https://search.yahoo.com/search?p=", R.drawable.ic_logo_yahoo),
-        BING("bing", "Bing", "https://www.bing.com/search?q=", R.drawable.ic_logo_bing),
-        DUCKDUCKGO("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=", R.drawable.ic_logo_duckduckgo)
+        GOOGLE("google", "Google", "https://www.google.com", "https://www.google.com/search?q="),
+        YAHOO("yahoo", "Yahoo", "https://www.yahoo.com", "https://search.yahoo.com/search?p="),
+        BING("bing", "Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
+        DUCKDUCKGO("duckduckgo", "DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q=")
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

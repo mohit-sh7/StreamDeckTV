@@ -314,7 +314,7 @@
                                     android:layout_height="24dp"
                                     android:layout_marginEnd="14dp"
                                     android:contentDescription="Search engine"
-                                    android:src="@drawable/ic_logo_google" />
+                                    android:src="@drawable/ic_logo_web" />
 
                                 <TextView
                                     android:id="@+id/tvHomeSearchPrompt"
@@ -363,11 +363,12 @@
                                     android:paddingEnd="14dp">
 
                                     <ImageView
+                                        android:id="@+id/ivEngineGoogle"
                                         android:layout_width="18dp"
                                         android:layout_height="18dp"
                                         android:layout_marginEnd="6dp"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_logo_google" />
+                                        android:src="@drawable/ic_logo_web" />
 
                                     <TextView
                                         android:id="@+id/tvEngineGoogle"
@@ -393,11 +394,12 @@
                                     android:paddingEnd="14dp">
 
                                     <ImageView
+                                        android:id="@+id/ivEngineYahoo"
                                         android:layout_width="18dp"
                                         android:layout_height="18dp"
                                         android:layout_marginEnd="6dp"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_logo_yahoo" />
+                                        android:src="@drawable/ic_logo_web" />
 
                                     <TextView
                                         android:id="@+id/tvEngineYahoo"
@@ -423,11 +425,12 @@
                                     android:paddingEnd="14dp">
 
                                     <ImageView
+                                        android:id="@+id/ivEngineBing"
                                         android:layout_width="18dp"
                                         android:layout_height="18dp"
                                         android:layout_marginEnd="6dp"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_logo_bing" />
+                                        android:src="@drawable/ic_logo_web" />
 
                                     <TextView
                                         android:id="@+id/tvEngineBing"
@@ -452,11 +455,12 @@
                                     android:paddingEnd="14dp">
 
                                     <ImageView
+                                        android:id="@+id/ivEngineDuckDuckGo"
                                         android:layout_width="18dp"
                                         android:layout_height="18dp"
                                         android:layout_marginEnd="6dp"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_logo_duckduckgo" />
+                                        android:src="@drawable/ic_logo_web" />
 
                                     <TextView
                                         android:id="@+id/tvEngineDuckDuckGo"

@@ -45,6 +45,7 @@ import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.ui.CircleSiteAdapter
 import com.streamtv.browser.ui.HeroCardAdapter
+import com.streamtv.browser.ui.SiteLogoHelper
 import com.streamtv.browser.ui.ThemeManager
 import java.net.URLEncoder
 import java.util.UUID
@@ -251,13 +252,7 @@ class MainActivity : AppCompatActivity() {
             heroCardAdapter.update(if (streaming.isNotEmpty()) streaming else storage.getBookmarks())
         }
         binding.navGoogle.setOnClickListener {
-            val homeUrl = when (themeManager.currentSearchEngine) {
-                ThemeManager.SearchEngine.GOOGLE -> "https://www.google.com"
-                ThemeManager.SearchEngine.YAHOO -> "https://www.yahoo.com"
-                ThemeManager.SearchEngine.BING -> "https://www.bing.com"
-                ThemeManager.SearchEngine.DUCKDUCKGO -> "https://duckduckgo.com"
-            }
-            loadUrlInActiveTab(homeUrl)
+            loadUrlInActiveTab(themeManager.currentSearchEngine.homepageUrl)
         }
         binding.btnHomeSearch.setOnClickListener {
             binding.topToolbar.visibility = View.VISIBLE
@@ -276,6 +271,10 @@ class MainActivity : AppCompatActivity() {
         binding.pillEngineYahoo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.YAHOO) }
         binding.pillEngineBing.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.BING) }
         binding.pillEngineDuckDuckGo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.DUCKDUCKGO) }
+        SiteLogoHelper.bindLogo(binding.ivEngineGoogle, ThemeManager.SearchEngine.GOOGLE.homepageUrl)
+        SiteLogoHelper.bindLogo(binding.ivEngineYahoo, ThemeManager.SearchEngine.YAHOO.homepageUrl)
+        SiteLogoHelper.bindLogo(binding.ivEngineBing, ThemeManager.SearchEngine.BING.homepageUrl)
+        SiteLogoHelper.bindLogo(binding.ivEngineDuckDuckGo, ThemeManager.SearchEngine.DUCKDUCKGO.homepageUrl)
         updateSearchEngineUi()
     }
 
@@ -286,7 +285,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSearchEngineUi() {
         val active = themeManager.currentSearchEngine
-        binding.ivActiveSearchLogo.setImageResource(active.logoRes)
+        SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
         binding.tvHomeSearchPrompt.text = "Search ${active.label} or type a URL"
         binding.etUrl.hint = "Search ${active.label} or enter URL"
 

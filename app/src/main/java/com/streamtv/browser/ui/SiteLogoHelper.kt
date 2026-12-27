@@ -13,42 +13,17 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Resolves crisp brand logos for known streaming/search sites and asynchronously
- * fetches & caches favicons for any custom bookmarked website.
+ * Fetches and caches each website's own default icon/favicon asynchronously
+ * so every preloaded or newly bookmarked site displays its real site logo.
  */
 object SiteLogoHelper {
 
-    private val logoCache = LruCache<String, Bitmap>(64)
-    private val executor = Executors.newFixedThreadPool(3)
+    private val logoCache = LruCache<String, Bitmap>(128)
+    private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    fun getBuiltInLogoRes(url: String): Int? {
-        val host = extractHost(url)
-        return when {
-            host.contains("youtube.com") || host.contains("youtu.be") -> R.drawable.ic_logo_youtube
-            host.contains("hotstar.com") -> R.drawable.ic_logo_hotstar
-            host.contains("plex.tv") -> R.drawable.ic_logo_plex
-            host.contains("twitch.tv") -> R.drawable.ic_logo_twitch
-            host.contains("google.") -> R.drawable.ic_logo_google
-            host.contains("yahoo.") -> R.drawable.ic_logo_yahoo
-            host.contains("bing.com") -> R.drawable.ic_logo_bing
-            host.contains("duckduckgo.com") -> R.drawable.ic_logo_duckduckgo
-            host.contains("wikipedia.org") -> R.drawable.ic_logo_wikipedia
-            host.contains("netflix.com") -> R.drawable.ic_logo_netflix
-            host.contains("primevideo.com") || host.contains("amazon.") -> R.drawable.ic_logo_prime
-            host.contains("spotify.com") -> R.drawable.ic_logo_spotify
-            else -> null
-        }
-    }
 
     fun bindLogo(imageView: ImageView, url: String) {
         imageView.tag = url
-        val builtIn = getBuiltInLogoRes(url)
-        if (builtIn != null) {
-            imageView.setImageResource(builtIn)
-            return
-        }
-
         val host = extractHost(url)
         if (host.isBlank()) {
             imageView.setImageResource(R.drawable.ic_logo_web)
@@ -63,7 +38,7 @@ object SiteLogoHelper {
 
         imageView.setImageResource(R.drawable.ic_logo_web)
         executor.execute {
-            val bitmap = fetchFavicon(host)
+            val bitmap = fetchSiteDefaultLogo(host)
             if (bitmap != null) {
                 logoCache.put(host, bitmap)
                 mainHandler.post {
@@ -84,19 +59,39 @@ object SiteLogoHelper {
         }
     }
 
-    private fun fetchFavicon(host: String): Bitmap? {
+    private fun fetchSiteDefaultLogo(host: String): Bitmap? {
+        val candidates = listOf(
+            "https://www.google.com/s2/favicons?domain=$host&sz=128",
+            "https://icons.duckduckgo.com/ip3/$host.ico",
+            "https://$host/favicon.ico"
+        )
+        for (candidate in candidates) {
+            val bmp = downloadBitmap(candidate)
+            if (bmp != null && bmp.width > 1 && bmp.height > 1) {
+                return bmp
+            }
+        }
+        return null
+    }
+
+    private fun downloadBitmap(urlStr: String): Bitmap? {
+        var conn: HttpURLConnection? = null
         return try {
-            val faviconUrl = URL("https://www.google.com/s2/favicons?domain=$host&sz=128")
-            val conn = (faviconUrl.openConnection() as HttpURLConnection).apply {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 4500
                 readTimeout = 4500
                 instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0")
             }
-            conn.inputStream.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            }.also { conn.disconnect() }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.use { stream -> BitmapFactory.decodeStream(stream) }
+            } else {
+                null
+            }
         } catch (_: Exception) {
             null
+        } finally {
+            conn?.disconnect()
         }
     }
 }
