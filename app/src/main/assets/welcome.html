@@ -126,43 +126,163 @@
     .card-desc { font-size: 13px; color: #A1A1A6; }
 
     .looks-grid {
-      margin-top: 16px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 10px;
-      max-width: 900px;
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      width: 100%;
+      max-width: 920px;
+      max-height: min(296px, 46vh);
+      overflow-y: auto;
+      padding: 6px 8px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.25) transparent;
     }
-    .look-pill {
-      height: 40px;
-      width: 168px;
-      border: 0;
-      border-radius: 20px;
+    .look-card {
+      border: 2px solid rgba(255,255,255,0.12);
+      border-radius: 14px;
+      background: rgba(255,255,255,0.06);
+      padding: 7px;
       display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 0 16px;
-      font-family: inherit;
-      font-weight: 600;
-      font-size: 14px;
-      background: #1C1C1E;
-      color: #F5F5F7;
+      flex-direction: column;
+      gap: 6px;
       cursor: pointer;
+      text-align: left;
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
     }
-    .look-pill.active {
-      background: #F5F5F7;
-      color: #000000;
+    .look-card.active {
+      border-color: #64D2FF;
+      background: rgba(100,210,255,0.14);
     }
-    .look-pill:focus {
+    .look-card:focus {
       outline: 2px solid #FFFFFF;
       outline-offset: 2px;
+      transform: scale(1.03);
+      background: rgba(255,255,255,0.14);
     }
-    .swatch {
+    .mini-screen {
+      width: 100%;
+      height: 86px;
+      border-radius: 9px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      position: relative;
+    }
+    .mini-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .mini-brand {
+      font-size: 7px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .mini-top-pills {
+      display: flex;
+      gap: 3px;
+    }
+    .mini-pill {
       width: 14px;
-      height: 14px;
-      border-radius: 7px;
-      box-shadow: 0 0 0 1px rgba(128,128,128,0.6);
+      height: 6px;
+      border-radius: 3px;
+    }
+    .mini-body {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-height: 0;
+    }
+    .mini-sidebar {
+      width: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
       flex: none;
+    }
+    .mini-side-item {
+      height: 7px;
+      border-radius: 2px;
+    }
+    .mini-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .mini-headline {
+      font-size: 7.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mini-search {
+      height: 13px;
+      padding: 0 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 6px;
+    }
+    .mini-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      flex: none;
+    }
+    .mini-tiles {
+      display: flex;
+      gap: 4px;
+    }
+    .mini-tile {
+      flex: 1;
+      height: 12px;
+    }
+    .look-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 0 2px;
+    }
+    .look-name {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: #F5F5F7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .look-badge {
+      font-size: 9px;
+      font-weight: 700;
+      color: #000;
+      background: #64D2FF;
+      padding: 1px 6px;
+      border-radius: 999px;
+      flex: none;
+    }
+    .app-icon.compact {
+      width: 56px;
+      height: 56px;
+      border-radius: 15px;
+    }
+    .app-icon.compact svg {
+      width: 40px;
+      height: 40px;
+    }
+    .stage.compact-top {
+      margin-top: 12px;
+      min-height: 0;
     }
 
     .search-row {
@@ -256,19 +376,19 @@
   <script>
     (function () {
       var looks = [
-        { id: 'soft_dark', name: 'Soft dark', color: '#30D178' },
-        { id: 'dot_style', name: 'Dot style', color: '#FF3B30' },
-        { id: 'glass', name: 'Glass', color: '#7B5CFF' },
-        { id: 'material', name: 'Material', color: '#D0BCFF' },
-        { id: 'live_tiles', name: 'Live tiles', color: '#0063B1' },
-        { id: 'cinema_rows', name: 'Cinema rows', color: '#E5A00D' },
-        { id: 'console', name: 'Console', color: '#7FD4FF' },
-        { id: 'one_hand_soft', name: 'One-hand soft', color: '#3E91FF' },
-        { id: 'brutalist', name: 'Brutalist', color: '#FFE600' },
-        { id: 'terminal', name: 'Terminal', color: '#33FF66' },
-        { id: 'swiss', name: 'Swiss', color: '#C4160F' },
-        { id: 'synthwave', name: 'Synthwave', color: '#FF4FD8' },
-        { id: 'paper', name: 'Paper', color: '#2F6B4F' }
+        { id: 'soft_dark', name: 'Soft dark', bg: '#03060F', bg2: '#0D1B2A', surface: 'rgba(255,255,255,0.12)', border: 'rgba(255,255,255,0.22)', accent: '#30D178', text: '#F5F5F7', text2: '#B9BDC7', radius: '7px', layout: 'center' },
+        { id: 'dot_style', name: 'Dot style', bg: '#000000', bg2: '#111113', surface: '#1B1B1D', border: 'rgba(255,255,255,0.22)', accent: '#FF3B30', text: '#FFFFFF', text2: '#A8A8AD', radius: '7px', layout: 'sidebar_tiles', font: 'mono', upper: true },
+        { id: 'glass', name: 'Glass', bg: '#0B1030', bg2: '#231942', surface: 'rgba(255,255,255,0.16)', border: 'rgba(255,255,255,0.30)', accent: '#7B5CFF', text: '#FFFFFF', text2: '#D6D9E6', radius: '7px', layout: 'center' },
+        { id: 'material', name: 'Material', bg: '#141218', bg2: '#1F1A24', surface: '#2B2930', border: '#49454F', accent: '#D0BCFF', text: '#E6E0E9', text2: '#CAC4D0', radius: '6px', layout: 'center' },
+        { id: 'live_tiles', name: 'Live tiles', bg: '#101418', bg2: '#182028', surface: '#0063B1', border: 'rgba(255,255,255,0.20)', accent: '#FFB900', text: '#FFFFFF', text2: '#D8E8F8', radius: '0px', layout: 'center' },
+        { id: 'cinema_rows', name: 'Cinema rows', bg: '#0B0B0B', bg2: '#1A140B', surface: '#232323', border: 'rgba(255,255,255,0.22)', accent: '#E5A00D', text: '#FFFFFF', text2: '#B8B8B8', radius: '3px', layout: 'start' },
+        { id: 'console', name: 'Console', bg: '#06215C', bg2: '#0D3B8E', surface: '#123A8A', border: '#4F7BD0', accent: '#7FD4FF', text: '#FFFFFF', text2: '#BBD4FF', radius: '4px', layout: 'start' },
+        { id: 'one_hand_soft', name: 'One-hand soft', bg: '#000000', bg2: '#101014', surface: '#1C1C1F', border: 'rgba(255,255,255,0.19)', accent: '#3E91FF', text: '#F5F5F5', text2: '#A1A1A6', radius: '8px', layout: 'sidebar' },
+        { id: 'brutalist', name: 'Brutalist', bg: '#FFE600', bg2: '#FFE600', surface: '#FFFFFF', border: '#000000', accent: '#000000', text: '#000000', text2: '#222222', radius: '0px', layout: 'center', borderW: '1.5px' },
+        { id: 'terminal', name: 'Terminal', bg: '#000000', bg2: '#001005', surface: '#001A08', border: '#33FF66', accent: '#33FF66', text: '#33FF66', text2: '#1FB84A', radius: '0px', layout: 'sidebar', font: 'mono' },
+        { id: 'swiss', name: 'Swiss', bg: '#F4F4F2', bg2: '#F4F4F2', surface: '#E4E4E0', border: '#C8C8C2', accent: '#C4160F', text: '#111111', text2: '#444444', radius: '2px', layout: 'sidebar' },
+        { id: 'synthwave', name: 'Synthwave', bg: '#1B0B38', bg2: '#3A125E', surface: '#34155F', border: '#27E7FF', accent: '#FF4FD8', text: '#FDF0FF', text2: '#D6B4FC', radius: '4px', layout: 'center' },
+        { id: 'paper', name: 'Paper', bg: '#EFE7D8', bg2: '#EFE7D8', surface: '#FBF7EE', border: '#B9AD96', accent: '#2F6B4F', text: '#2B241A', text2: '#5D5242', radius: '5px', layout: 'center', font: 'serif' }
       ];
       var engines = [
         { id: 'google', name: 'Google' },
@@ -287,9 +407,63 @@
       var engineIdx = Math.max(0, engines.findIndex(function (e) { return e.id === initSearch; }));
       var moved = false;
 
+      var appIcon = document.querySelector('.app-icon');
       var stage = document.getElementById('stage');
       var btnNext = document.getElementById('btnNext');
       var btnSkip = document.getElementById('btnSkip');
+
+      function buildPreviewCard(l, idx) {
+        var isSidebar = l.layout === 'sidebar' || l.layout === 'sidebar_tiles';
+        var showTiles = !isSidebar || l.layout === 'sidebar_tiles';
+        var align = (isSidebar || l.layout === 'start') ? 'left' : 'center';
+        var fontFam = l.font === 'mono' ? 'ui-monospace, monospace' : (l.font === 'serif' ? 'Georgia, serif' : 'inherit');
+        var bw = l.borderW || '1px';
+        var headlineText = l.upper ? 'WHAT DO YOU WANT TO WATCH?' : 'What do you want to watch?';
+        var searchBg = l.id === 'dot_style' ? '#FFFFFF' : l.surface;
+        var searchBorder = l.id === 'dot_style' ? ('1.5px solid ' + l.accent) : (bw + ' solid ' + l.border);
+        var searchTextCol = l.id === 'dot_style' ? '#000000' : l.text2;
+        var sidebarHtml = isSidebar
+          ? '<div class="mini-sidebar">' +
+              '<div class="mini-side-item" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + '"></div>' +
+              '<div class="mini-side-item" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + '"></div>' +
+              '<div class="mini-side-item" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + '"></div>' +
+            '</div>'
+          : '';
+        var tilesHtml = showTiles
+          ? '<div class="mini-tiles">' +
+              '<div class="mini-tile" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + ';border-radius:' + l.radius + '"></div>' +
+              '<div class="mini-tile" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + ';border-radius:' + l.radius + '"></div>' +
+              '<div class="mini-tile" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + ';border-radius:' + l.radius + '"></div>' +
+              '<div class="mini-tile" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + ';border-radius:' + l.radius + '"></div>' +
+            '</div>'
+          : '';
+        return '<button class="look-card' + (idx === lookIdx ? ' active' : '') + '" data-look="' + idx + '">' +
+          '<div class="mini-screen" style="background:linear-gradient(135deg,' + l.bg + ',' + l.bg2 + ');font-family:' + fontFam + ';border:1px solid ' + l.border + '">' +
+            '<div class="mini-top">' +
+              '<span class="mini-brand" style="color:' + l.accent + '">StreamDeckTV</span>' +
+              '<div class="mini-top-pills">' +
+                '<div class="mini-pill" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + '"></div>' +
+                '<div class="mini-pill" style="background:' + l.surface + ';border:' + bw + ' solid ' + l.border + '"></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="mini-body">' +
+              sidebarHtml +
+              '<div class="mini-main" style="text-align:' + align + '">' +
+                '<div class="mini-headline" style="color:' + l.text + '">' + headlineText + '</div>' +
+                '<div class="mini-search" style="background:' + searchBg + ';border:' + searchBorder + ';border-radius:' + l.radius + ';color:' + searchTextCol + '">' +
+                  '<span>Search</span>' +
+                  '<span class="mini-dot" style="background:' + l.accent + '"></span>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            tilesHtml +
+          '</div>' +
+          '<div class="look-meta">' +
+            '<span class="look-name">' + (idx + 1) + '. ' + l.name + '</span>' +
+            (idx === lookIdx ? '<span class="look-badge">Active</span>' : '') +
+          '</div>' +
+        '</button>';
+      }
 
       function finish(skippedBeforeLook) {
         var chosenLook = (skippedBeforeLook && !isReopen) ? 'soft_dark' : (skippedBeforeLook && isReopen ? initLook : looks[lookIdx].id);
@@ -307,6 +481,8 @@
         }
         btnNext.textContent = step === 3 ? 'Start browsing' : 'Continue';
         if (moved) btnNext.className = 'next-btn';
+        appIcon.className = 'app-icon' + (step === 2 ? ' compact' : '');
+        stage.className = 'stage' + (step === 2 ? ' compact-top' : '');
 
         if (step === 0) {
           stage.innerHTML =
@@ -325,20 +501,22 @@
               '</div>' +
             '</div>';
         } else if (step === 2) {
-          var pillsHtml = looks.map(function (l, idx) {
-            return '<button class="look-pill' + (idx === lookIdx ? ' active' : '') + '" data-look="' + idx + '">' +
-              '<span class="swatch" style="background:' + l.color + '"></span>' + l.name + '</button>';
-          }).join('');
+          var cardsHtml = looks.map(buildPreviewCard).join('');
           stage.innerHTML =
             '<div class="step-wrap">' +
               '<h1>Choose your look</h1>' +
               '<div class="subtitle">' + looks[lookIdx].name + ' selected. You can change this any time.</div>' +
-              '<div class="looks-grid">' + pillsHtml + '</div>' +
+              '<div class="looks-grid">' + cardsHtml + '</div>' +
             '</div>';
           stage.querySelectorAll('[data-look]').forEach(function (el) {
+            el.addEventListener('focus', function () {
+              el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            });
             el.addEventListener('click', function () {
               lookIdx = parseInt(el.getAttribute('data-look'), 10);
               render();
+              var activeEl = stage.querySelector('[data-look="' + lookIdx + '"]');
+              if (activeEl) activeEl.focus();
             });
           });
         } else if (step === 3) {
