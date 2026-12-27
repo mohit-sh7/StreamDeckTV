@@ -163,12 +163,14 @@ object SiteProfileManager {
 
         function getFocusables() {
             var list = Array.prototype.slice.call(document.querySelectorAll(
-                'a[href], button, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"]), input, select, video'
+                'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [data-testid*="card"], [tabindex]:not([tabindex="-1"]), input, select, video'
             ));
             return list.filter(function(el) {
                 var r = el.getBoundingClientRect();
-                return r.width > 12 && r.height > 12 && r.bottom >= 0 && r.right >= 0 &&
-                       el.offsetParent !== null;
+                if (r.width < 16 || r.height < 16) return false;
+                var cs = window.getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                return r.bottom >= -200 && r.top <= window.innerHeight + 400 && r.right >= 0;
             });
         }
 
@@ -181,6 +183,13 @@ object SiteProfileManager {
                 currentEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
             }
         }
+
+        setTimeout(function() {
+            if (!currentEl) {
+                var first = getFocusables();
+                if (first.length) setFocus(first[0]);
+            }
+        }, 900);
 
         window.__streamTvMove = function(dir) {
             if (dir === 'ENTER') {
