@@ -227,7 +227,8 @@ class MainActivity : AppCompatActivity() {
         circleSiteAdapter = CircleSiteAdapter(
             items = bookmarks,
             onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
-            onLongClick = onRemoveBookmark
+            onLongClick = onRemoveBookmark,
+            onAddClick = { showAddBookmarkDialog() }
         )
 
         binding.rvTopPicks.apply {
@@ -250,11 +251,20 @@ class MainActivity : AppCompatActivity() {
             heroCardAdapter.update(if (streaming.isNotEmpty()) streaming else storage.getBookmarks())
         }
         binding.navGoogle.setOnClickListener {
-            loadUrlInActiveTab("https://www.google.com")
+            val homeUrl = when (themeManager.currentSearchEngine) {
+                ThemeManager.SearchEngine.GOOGLE -> "https://www.google.com"
+                ThemeManager.SearchEngine.YAHOO -> "https://www.yahoo.com"
+                ThemeManager.SearchEngine.BING -> "https://www.bing.com"
+                ThemeManager.SearchEngine.DUCKDUCKGO -> "https://duckduckgo.com"
+            }
+            loadUrlInActiveTab(homeUrl)
         }
         binding.btnHomeSearch.setOnClickListener {
             binding.topToolbar.visibility = View.VISIBLE
             binding.etUrl.requestFocus()
+        }
+        binding.btnHomeVoice.setOnClickListener {
+            launchVoiceSearch()
         }
         binding.btnHomeTheme.setOnClickListener {
             showThemeAndWallpaperDialog()
@@ -262,21 +272,80 @@ class MainActivity : AppCompatActivity() {
         binding.btnHomeTour.setOnClickListener {
             showOnboardingTour()
         }
-        binding.btnHeroOpen.setOnClickListener {
-            val target = featuredBookmark?.url ?: "https://www.youtube.com/tv"
-            loadUrlInActiveTab(target)
-        }
-        binding.btnHeroSearch.setOnClickListener {
-            binding.topToolbar.visibility = View.VISIBLE
-            binding.etUrl.requestFocus()
+        binding.pillEngineGoogle.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.GOOGLE) }
+        binding.pillEngineYahoo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.YAHOO) }
+        binding.pillEngineBing.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.BING) }
+        binding.pillEngineDuckDuckGo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.DUCKDUCKGO) }
+        updateSearchEngineUi()
+    }
+
+    private fun selectSearchEngine(engine: ThemeManager.SearchEngine) {
+        themeManager.currentSearchEngine = engine
+        updateSearchEngineUi()
+    }
+
+    private fun updateSearchEngineUi() {
+        val active = themeManager.currentSearchEngine
+        binding.ivActiveSearchLogo.setImageResource(active.logoRes)
+        binding.tvHomeSearchPrompt.text = "Search ${active.label} or type a URL"
+        binding.etUrl.hint = "Search ${active.label} or enter URL"
+
+        val pills = listOf(
+            ThemeManager.SearchEngine.GOOGLE to Pair(binding.pillEngineGoogle, binding.tvEngineGoogle),
+            ThemeManager.SearchEngine.YAHOO to Pair(binding.pillEngineYahoo, binding.tvEngineYahoo),
+            ThemeManager.SearchEngine.BING to Pair(binding.pillEngineBing, binding.tvEngineBing),
+            ThemeManager.SearchEngine.DUCKDUCKGO to Pair(binding.pillEngineDuckDuckGo, binding.tvEngineDuckDuckGo)
+        )
+        pills.forEach { (engine, views) ->
+            val (pill, label) = views
+            val isSelected = engine == active
+            if (isSelected) {
+                pill.setBackgroundResource(R.drawable.gtv_pill_bg)
+                pill.alpha = 1f
+                label.setTextColor(android.graphics.Color.WHITE)
+            } else {
+                pill.setBackgroundResource(R.drawable.glass_pill_bg)
+                pill.alpha = 0.78f
+                label.setTextColor(getColor(R.color.tv_text_primary))
+            }
         }
     }
 
+    private fun showAddBookmarkDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 12)
+        }
+        val etTitle = EditText(this).apply {
+            hint = "Site name (e.g. Netflix)"
+        }
+        val etSiteUrl = EditText(this).apply {
+            hint = "URL (e.g. netflix.com)"
+        }
+        container.addView(etTitle)
+        container.addView(etSiteUrl)
+
+        AlertDialog.Builder(this)
+            .setTitle("Add Site Bookmark")
+            .setView(container)
+            .setPositiveButton("Add") { _, _ ->
+                val rawUrl = etSiteUrl.text.toString().trim()
+                if (rawUrl.isBlank()) return@setPositiveButton
+                val url = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl else "https://$rawUrl"
+                val title = etTitle.text.toString().trim().ifBlank {
+                    Uri.parse(url).host?.removePrefix("www.") ?: "Site"
+                }
+                val updated = storage.addBookmark(title, url)
+                heroCardAdapter.update(updated)
+                circleSiteAdapter.update(updated)
+                Toast.makeText(this, "Added $title", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun updateHeroSection(bookmark: Bookmark?) {
-        if (bookmark == null) return
-        binding.tvHeroBadge.text = "FEATURED ON STREAMDECKTV • ${themeManager.currentTheme.label.uppercase()}"
-        binding.tvHeroTitle.text = bookmark.title
-        binding.tvHeroSubtitle.text = "Open ${bookmark.url} with TV D-pad navigation, ad blocking, and Google Search."
+        // Headline remains "What do you want to watch?" to keep the glass home clean.
     }
 
     private fun applyThemeAndWallpaper() {
@@ -292,18 +361,8 @@ class MainActivity : AppCompatActivity() {
             binding.navGoogle,
             binding.btnHomeSearch,
             binding.btnHomeTheme,
-            binding.btnHomeTour,
-            binding.btnHeroOpen,
-            binding.btnHeroSearch
+            binding.btnHomeTour
         ).forEach { it.setBackgroundResource(pillBg) }
-
-        val accentColor = if (theme == ThemeManager.UiTheme.NOTHING_OS) {
-            android.graphics.Color.parseColor("#FF2D2D")
-        } else {
-            getColor(R.color.tv_accent)
-        }
-        binding.tvHeroBadge.setTextColor(accentColor)
-        updateHeroSection(featuredBookmark)
 
         val preset = themeManager.currentWallpaper
         binding.ivHomeWallpaper.setImageDrawable(themeManager.createGradientDrawable(preset))
@@ -780,7 +839,7 @@ class MainActivity : AppCompatActivity() {
         return when {
             trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
             trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
-            else -> "https://www.google.com/search?q=${URLEncoder.encode(trimmed, "UTF-8")}"
+            else -> "${themeManager.currentSearchEngine.searchUrlPrefix}${URLEncoder.encode(trimmed, "UTF-8")}"
         }
     }
 

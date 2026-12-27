@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import com.streamtv.browser.R
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -30,6 +31,18 @@ class ThemeManager(context: Context) {
         EMERALD_GRADIENT("emerald", "Gradient: Emerald Mist")
     }
 
+    enum class SearchEngine(
+        val id: String,
+        val label: String,
+        val searchUrlPrefix: String,
+        val logoRes: Int
+    ) {
+        GOOGLE("google", "Google", "https://www.google.com/search?q=", R.drawable.ic_logo_google),
+        YAHOO("yahoo", "Yahoo", "https://search.yahoo.com/search?p=", R.drawable.ic_logo_yahoo),
+        BING("bing", "Bing", "https://www.bing.com/search?q=", R.drawable.ic_logo_bing),
+        DUCKDUCKGO("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=", R.drawable.ic_logo_duckduckgo)
+    }
+
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -50,6 +63,13 @@ class ThemeManager(context: Context) {
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+
+    var currentSearchEngine: SearchEngine
+        get() {
+            val id = prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.id)
+            return SearchEngine.values().firstOrNull { it.id == id } ?: SearchEngine.GOOGLE
+        }
+        set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.id).apply()
 
     fun createGradientDrawable(preset: WallpaperPreset): GradientDrawable {
         val colors = when (preset) {
@@ -116,5 +136,6 @@ class ThemeManager(context: Context) {
         private const val KEY_THEME = "ui_theme"
         private const val KEY_WALLPAPER = "wallpaper_preset"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_SEARCH_ENGINE = "search_engine"
     }
 }
