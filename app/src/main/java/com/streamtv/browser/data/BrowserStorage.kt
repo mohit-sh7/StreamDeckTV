@@ -117,6 +117,21 @@ class BrowserStorage(context: Context) {
         prefs.edit().remove(KEY_HISTORY).apply()
     }
 
+    fun removeHistory(id: String): List<HistoryEntry> {
+        val current = getHistory().filterNot { it.id == id }
+        val arr = JSONArray()
+        current.forEach { h ->
+            arr.put(JSONObject().apply {
+                put("id", h.id)
+                put("title", h.title)
+                put("url", h.url)
+                put("timestamp", h.timestamp)
+            })
+        }
+        prefs.edit().putString(KEY_HISTORY, arr.toString()).apply()
+        return current
+    }
+
     fun getInstalledApps(): MutableList<InstalledApp> {
         val raw = prefs.getString(KEY_INSTALLED_APPS, null) ?: return mutableListOf()
         return try {

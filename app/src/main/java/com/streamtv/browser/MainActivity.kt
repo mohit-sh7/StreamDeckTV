@@ -55,8 +55,10 @@ import com.streamtv.browser.tv.TvChannelHelper
 import com.streamtv.browser.ui.CircleSiteAdapter
 import com.streamtv.browser.ui.DesignPreviewAdapter
 import com.streamtv.browser.ui.HeroCardAdapter
+import com.streamtv.browser.ui.HistoryAdapter
 import com.streamtv.browser.ui.InstalledAppAdapter
 import com.streamtv.browser.ui.SiteLogoHelper
+import com.streamtv.browser.ui.TabsAdapter
 import com.streamtv.browser.ui.ThemeManager
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -1507,25 +1509,57 @@ class MainActivity : AppCompatActivity() {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
 
-    private fun showTabsDialog() {
-        val titles = tabs.mapIndexed { idx, t ->
-            val prefix = if (idx == activeTabIndex) "● " else ""
-            "$prefix${t.title.take(32)}"
-        }.toTypedArray()
+    private fun stylePanelOverlayHeader(title: String, actionLabel: String) {
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val typeface = themeManager.typefaceFor(theme)
 
-        AlertDialog.Builder(this)
-            .setTitle("Tabs (${tabs.size})")
-            .setItems(titles) { _, which -> switchToTab(which) }
-            .setPositiveButton("+ New Tab") { _, _ -> createNewTab(openHome = true) }
-            .setNegativeButton("Close Current") { _, _ ->
+        binding.tabsHistoryOverlay.background = themeManager.createBackgroundDrawable(theme, density)
+        binding.tvPanelTitle.text = title
+        binding.tvPanelTitle.setTextColor(textPrimary)
+        binding.tvPanelTitle.typeface = typeface
+
+        binding.btnPanelAction.text = actionLabel
+        listOf(binding.btnPanelAction, binding.btnPanelClose).forEach { btn ->
+            btn.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
+            btn.setTextColor(textPrimary)
+            btn.typeface = typeface
+        }
+        binding.btnPanelClose.setOnClickListener {
+            binding.tabsHistoryOverlay.visibility = View.GONE
+            binding.btnHomeSearch.requestFocus()
+        }
+    }
+
+    private fun showTabsDialog() {
+        stylePanelOverlayHeader("Open Tabs (${tabs.size})", "+ New Tab")
+        binding.btnPanelAction.visibility = View.VISIBLE
+        binding.btnPanelAction.setOnClickListener {
+            binding.tabsHistoryOverlay.visibility = View.GONE
+            createNewTab(openHome = true)
+        }
+
+        binding.rvPanelItems.layoutManager = GridLayoutManager(this, 2)
+        binding.rvPanelItems.adapter = TabsAdapter(
+            tabs = tabs,
+            activeIndex = activeTabIndex,
+            themeManager = themeManager,
+            onSelect = { idx ->
+                binding.tabsHistoryOverlay.visibility = View.GONE
+                switchToTab(idx)
+            },
+            onClose = { idx ->
                 if (tabs.size > 1) {
-                    tabs.removeAt(activeTabIndex).webView?.destroy()
-                    switchToTab((activeTabIndex - 1).coerceAtLeast(0))
-                } else {
-                    showHomeInActiveTab()
+                    tabs.removeAt(idx).webView?.destroy()
+                    val nextIdx = if (activeTabIndex >= tabs.size) tabs.lastIndex else activeTabIndex
+                    switchToTab(nextIdx.coerceAtLeast(0))
+                    showTabsDialog()
                 }
             }
-            .show()
+        )
+        binding.tabsHistoryOverlay.visibility = View.VISIBLE
+        binding.rvPanelItems.post { binding.rvPanelItems.requestFocus() }
     }
 
     private fun showHistoryDialog() {
@@ -1535,30 +1569,65 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val dialogTheme = themeManager.dialogThemeRes(themeManager.currentTheme)
-        val labels = history.map { item ->
-            val host = try {
-                Uri.parse(item.url).host?.removePrefix("www.") ?: item.url
-            } catch (_: Exception) {
-                item.url
-            }
-            "${item.title}\n$host"
-        }.toTypedArray()
-        AlertDialog.Builder(this, dialogTheme)
-            .setTitle("Browsing History")
-            .setItems(labels) { _, which -> loadUrlInActiveTab(history[which].url) }
-            .setNeutralButton("Clear History") { _, _ ->
+        stylePanelOverlayHeader("Browsing History (${history.size})", "Clear History")
+        binding.btnPanelAction.visibility = View.VISIBLE
+
+        lateinit var historyAdapter: HistoryAdapter
+        historyAdapter = HistoryAdapter(
+            items = history,
+            themeManager = themeManager,
+            onClick = { entry ->
+                binding.tabsHistoryOverlay.visibility = View.GONE
+                loadUrlInActiveTab(entry.url)
+            },
+            onLongClick = { entry ->
+                val options = arrayOf("Open", "Open in New Tab", "Remove from History")
                 AlertDialog.Builder(this, dialogTheme)
-                    .setTitle("Clear History?")
-                    .setMessage("Remove all ${history.size} visited pages from history?")
-                    .setPositiveButton("Clear") { _, _ ->
-                        storage.clearHistory()
-                        Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
+                    .setTitle(entry.title)
+                    .setItems(options) { _, which ->
+                        when (which) {
+                            0 -> {
+                                binding.tabsHistoryOverlay.visibility = View.GONE
+                                loadUrlInActiveTab(entry.url)
+                            }
+                            1 -> {
+                                binding.tabsHistoryOverlay.visibility = View.GONE
+                                createNewTab(openHome = false, urlToLoad = entry.url)
+                            }
+                            2 -> {
+                                val updated = storage.removeHistory(entry.id)
+                                if (updated.isEmpty()) {
+                                    binding.tabsHistoryOverlay.visibility = View.GONE
+                                    Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    binding.tvPanelTitle.text = "Browsing History (${updated.size})"
+                                    historyAdapter.update(updated)
+                                }
+                            }
+                        }
                     }
-                    .setNegativeButton("Cancel", null)
                     .show()
             }
-            .setNegativeButton("Close", null)
-            .show()
+        )
+
+        binding.btnPanelAction.setOnClickListener {
+            val count = storage.getHistory().size
+            AlertDialog.Builder(this, dialogTheme)
+                .setTitle("Clear History?")
+                .setMessage("Remove all $count visited pages from history?")
+                .setPositiveButton("Clear") { _, _ ->
+                    storage.clearHistory()
+                    binding.tabsHistoryOverlay.visibility = View.GONE
+                    Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        binding.rvPanelItems.layoutManager = GridLayoutManager(this, 2)
+        binding.rvPanelItems.adapter = historyAdapter
+        binding.tabsHistoryOverlay.visibility = View.VISIBLE
+        binding.rvPanelItems.post { binding.rvPanelItems.requestFocus() }
     }
 
     private fun showAdBlockDialog() {
@@ -1822,6 +1891,11 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (binding.tabsHistoryOverlay.visibility == View.VISIBLE) {
+            binding.tabsHistoryOverlay.visibility = View.GONE
+            binding.btnHomeSearch.requestFocus()
+            return
+        }
         if (binding.designPickerOverlay.visibility == View.VISIBLE) {
             binding.designPickerOverlay.visibility = View.GONE
             binding.btnHomeSearch.requestFocus()
