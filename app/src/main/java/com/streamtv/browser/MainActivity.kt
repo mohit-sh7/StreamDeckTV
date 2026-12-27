@@ -120,13 +120,17 @@ class MainActivity : AppCompatActivity() {
         setupToolbar()
         setupHomeGrid()
         setupCursorLayout()
-        applyThemeAndWallpaper()
         createNewTab(openHome = true)
-        syncTvChannel()
 
         val openedFromIntent = handleIntentUrl(intent)
         if (!openedFromIntent && !themeManager.onboardingCompleted) {
             showOnboardingTour()
+        }
+
+        // Defer non-critical first-frame work so cold start renders immediately
+        window.decorView.post {
+            applyThemeAndWallpaper()
+            syncTvChannel()
         }
     }
 
@@ -475,7 +479,7 @@ class MainActivity : AppCompatActivity() {
         SiteLogoHelper.bindLogo(binding.ivEngineGoogle, ThemeManager.SearchEngine.GOOGLE.homepageUrl)
         SiteLogoHelper.bindLogo(binding.ivEngineYahoo, ThemeManager.SearchEngine.YAHOO.homepageUrl)
         SiteLogoHelper.bindLogo(binding.ivEngineBing, ThemeManager.SearchEngine.BING.homepageUrl)
-        SiteLogoHelper.bindLogo(binding.ivEngineDuckDuckGo, ThemeManager.SearchEngine.SAFARI.homepageUrl)
+        binding.ivEngineDuckDuckGo.setImageResource(R.drawable.ic_logo_safari)
         updateSearchEngineUi()
     }
 
@@ -498,7 +502,11 @@ class MainActivity : AppCompatActivity() {
             else -> Color.BLACK
         }
 
-        SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
+        if (active == ThemeManager.SearchEngine.SAFARI) {
+            binding.ivActiveSearchLogo.setImageResource(R.drawable.ic_logo_safari)
+        } else {
+            SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
+        }
         binding.tvHomeSearchPrompt.text = "Search ${active.label} or type a URL"
         binding.etUrl.hint = "Search ${active.label} or enter URL"
 

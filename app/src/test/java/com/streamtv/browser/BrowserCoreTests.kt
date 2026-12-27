@@ -34,7 +34,7 @@ class BrowserCoreTests {
             ! Comment line
             [Adblock Plus 2.0]
             ||doubleclick.net^
-            ||ads.example.com/banner$third-party
+            ||ads.example.com/banner${'$'}third-party
             ##.sponsored-banner
             /pagead/js/
             @@||allowed.example.com^
