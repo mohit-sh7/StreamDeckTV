@@ -189,14 +189,17 @@ class ExtensionManager(context: Context) {
         TvExtension(
             id = "builtin-tv-focus",
             name = "TV Focus Highlighter",
-            description = "Adds high-contrast cyan focus rings to links & buttons for 10-foot viewing.",
-            version = "1.0",
+            description = "Adds a thin red-and-white focus ring to links & buttons (skips video sliders).",
+            version = "1.1",
             matchPattern = "*://*/*",
             css = """
-                a:focus, button:focus, input:focus, select:focus, [tabindex]:focus {
-                    outline: 3px solid #00D4FF !important;
+                a:focus:not([role="slider"]),
+                button:focus:not([role="slider"]),
+                input:focus,
+                select:focus {
+                    outline: 1.5px solid #FF2D2D !important;
                     outline-offset: 2px !important;
-                    box-shadow: 0 0 12px rgba(0, 212, 255, 0.7) !important;
+                    box-shadow: 0 0 8px rgba(255, 255, 255, 0.55) !important;
                 }
             """.trimIndent(),
             enabled = true,

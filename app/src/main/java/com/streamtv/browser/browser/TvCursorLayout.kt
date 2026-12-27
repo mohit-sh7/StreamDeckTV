@@ -48,9 +48,9 @@ class TvCursorLayout @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#00D4FF")
+        color = Color.parseColor("#FF2D2D")
         style = Paint.Style.STROKE
-        strokeWidth = 4f
+        strokeWidth = 2.5f
     }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(110, 0, 0, 0)

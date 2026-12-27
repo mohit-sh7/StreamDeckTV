@@ -43,7 +43,20 @@ object SiteProfileManager {
                     inputMode = InputMode.NATIVE_DPAD,
                     redirectUrl = if (!isTvPath && (path.isEmpty() || path == "/")) {
                         "https://www.youtube.com/tv"
-                    } else null
+                    } else null,
+                    extraCss = """
+                        /* Thin red-and-white progress bar & subtle focus on YouTube TV */
+                        .ytp-play-progress, .ytp-swatch-background-color {
+                            background: linear-gradient(90deg, #FF2D2D 0%, #FFFFFF 100%) !important;
+                        }
+                        [role="slider"], .ytp-progress-bar {
+                            outline: none !important;
+                            box-shadow: none !important;
+                        }
+                        .ytp-progress-bar-container {
+                            height: 4px !important;
+                        }
+                    """.trimIndent()
                 )
             }
 
@@ -143,7 +156,7 @@ object SiteProfileManager {
 
     private val SPATIAL_NAV_JS = """
         var focusStyle = document.createElement('style');
-        focusStyle.textContent = '.streamtv-focus { outline: 4px solid #00D4FF !important; outline-offset: 3px !important; box-shadow: 0 0 18px rgba(0,212,255,0.85) !important; transform: scale(1.03); transition: transform 0.12s ease; z-index: 9999 !important; }';
+        focusStyle.textContent = '.streamtv-focus { outline: 1.5px solid #FF2D2D !important; outline-offset: 2px !important; box-shadow: 0 0 10px rgba(255,255,255,0.55) !important; transform: scale(1.02); transition: transform 0.12s ease; z-index: 9999 !important; }';
         (document.head || document.documentElement).appendChild(focusStyle);
 
         var currentEl = null;
