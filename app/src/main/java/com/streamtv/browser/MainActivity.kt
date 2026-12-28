@@ -23,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -58,6 +59,7 @@ import com.streamtv.browser.model.Bookmark
 import com.streamtv.browser.model.BrowserTab
 import com.streamtv.browser.model.InstalledApp
 import com.streamtv.browser.player.NativePlayerActivity
+import com.streamtv.browser.player.PlayerHeaderPolicy
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
@@ -142,6 +144,15 @@ class MainActivity : AppCompatActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var activeCustomViewChromeClient: WebChromeClient? = null
     private var phoneRemoteServer: PhoneRemoteServer? = null
+    private var openingInternalScreen = false
+    private val remoteStopHandler = Handler(Looper.getMainLooper())
+    private val stopRemoteRunnable = Runnable {
+        if (phoneRemoteServer?.isRunning() == true) {
+            phoneRemoteServer?.stop()
+            updatePhoneRemoteIndicator()
+        }
+    }
+    private val tabWebViewLru = mutableListOf<String>()
 
     private val voiceSearchLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -328,11 +339,30 @@ class MainActivity : AppCompatActivity() {
             launchVoiceSearch()
         }
         binding.btnPlayNative.setOnClickListener {
-            val streamUrl = activeTab().detectedStreamUrl
+            val tab = activeTab()
+            val streamUrl = tab.detectedStreamUrl
             if (!streamUrl.isNullOrBlank()) {
+                val pageUrl = currentVisibleUrl()
+                val userAgent = currentVisibleWebView()?.settings?.userAgentString
+                    ?: SiteProfileManager.DESKTOP_USER_AGENT
+                val cookiesForStream = try {
+                    CookieManager.getInstance().getCookie(streamUrl)
+                } catch (_: Exception) {
+                    null
+                }
+                val headers = PlayerHeaderPolicy.buildHeaders(
+                    streamUrl = streamUrl,
+                    sourcePageUrl = pageUrl.ifBlank { null },
+                    userAgent = userAgent,
+                    cookiesForStream = cookiesForStream
+                )
+                openingInternalScreen = true
                 startActivity(
                     Intent(this, NativePlayerActivity::class.java)
                         .putExtra(NativePlayerActivity.EXTRA_STREAM_URL, streamUrl)
+                        .putExtra(NativePlayerActivity.EXTRA_USER_AGENT, headers["User-Agent"])
+                        .putExtra(NativePlayerActivity.EXTRA_REFERER, headers["Referer"])
+                        .putExtra(NativePlayerActivity.EXTRA_COOKIE, headers["Cookie"])
                 )
             }
         }
@@ -1678,10 +1708,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureWebView(tab: BrowserTab): WebView {
-        tab.webView?.let { return it }
+        tab.webView?.let {
+            touchTabLru(tab.id)
+            return it
+        }
+        trimInactiveWebViews(maxInactive = MAX_LIVE_INACTIVE_TABS)
         val webView = TvWebViewFactory.create(this, useDesktopUa = true)
         adBlocker.attachDocumentStartScripts(webView)
         applySiteZoom(webView, tab.url)
+        touchTabLru(tab.id)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -1842,11 +1877,36 @@ class MainActivity : AppCompatActivity() {
                 val drmGranted = request.resources.filter {
                     it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                 }.toTypedArray()
+                if (drmGranted.isEmpty()) {
+                    runOnUiThread { request.deny() }
+                    return
+                }
+                val origin = request.origin?.toString()?.ifBlank { currentVisibleUrl() } ?: currentVisibleUrl()
+                val hostLabel = try {
+                    Uri.parse(origin).host?.lowercase() ?: origin
+                } catch (_: Exception) {
+                    origin
+                }
                 runOnUiThread {
-                    if (drmGranted.isNotEmpty()) {
-                        request.grant(drmGranted)
-                    } else {
-                        request.deny()
+                    val saved = storage.getDrmPermission(hostLabel)
+                    when (saved) {
+                        true -> request.grant(drmGranted)
+                        false -> request.deny()
+                        null -> {
+                            themedDialogBuilder()
+                                .setTitle("Allow Protected Media?")
+                                .setMessage("Allow $hostLabel to play DRM-protected video?")
+                                .setNegativeButton("Deny") { _, _ ->
+                                    storage.setDrmPermission(hostLabel, false)
+                                    request.deny()
+                                }
+                                .setPositiveButton("Allow") { _, _ ->
+                                    storage.setDrmPermission(hostLabel, true)
+                                    request.grant(drmGranted)
+                                }
+                                .setOnCancelListener { request.deny() }
+                                .show()
+                        }
                     }
                 }
             }
@@ -1882,6 +1942,19 @@ class MainActivity : AppCompatActivity() {
                                     return adBlocker.emptyResponse()
                                 }
                                 return super.shouldInterceptRequest(view, request)
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView?,
+                                detail: RenderProcessGoneDetail?
+                            ): Boolean {
+                                dismissAppPopupWebView()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Sign-in popup stopped responding and was closed",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return true
                             }
                         }
                         webChromeClient = createTvWebChromeClient(tab = null)
@@ -1975,6 +2048,25 @@ class MainActivity : AppCompatActivity() {
         contentDisposition: String?,
         mimeType: String?
     ) {
+        val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val host = try { Uri.parse(url).host ?: url } catch (_: Exception) { url }
+        themedDialogBuilder()
+            .setTitle("Download file?")
+            .setMessage("$fileName\nFrom: $host")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download") { _, _ ->
+                startDownloadNow(url, userAgent, contentDisposition, mimeType, fileName)
+            }
+            .show()
+    }
+
+    private fun startDownloadNow(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+        fileName: String
+    ) {
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
             PackageManager.PERMISSION_GRANTED
@@ -1984,7 +2076,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         try {
-            val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
             val request = DownloadManager.Request(Uri.parse(url)).apply {
                 setMimeType(mimeType)
                 addRequestHeader("User-Agent", userAgent ?: SiteProfileManager.DESKTOP_USER_AGENT)
@@ -2806,8 +2897,41 @@ class MainActivity : AppCompatActivity() {
         saveTabsState()
     }
 
+    private fun touchTabLru(tabId: String) {
+        tabWebViewLru.remove(tabId)
+        tabWebViewLru.add(tabId)
+    }
+
+    private fun trimInactiveWebViews(maxInactive: Int) {
+        val activeId = tabs.getOrNull(activeTabIndex)?.id
+        val candidates = tabWebViewLru.filter { id ->
+            id != activeId && tabs.firstOrNull { it.id == id }?.webView != null
+        }
+        val excess = candidates.size - maxInactive
+        if (excess <= 0) return
+        candidates.take(excess).forEach { id ->
+            val tab = tabs.firstOrNull { it.id == id }
+            if (tab != null) {
+                tab.webView?.destroy()
+                tab.webView = null
+            }
+            tabWebViewLru.remove(id)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            trimInactiveWebViews(maxInactive = 0)
+        } else if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
+            trimInactiveWebViews(maxInactive = 1)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        openingInternalScreen = false
+        remoteStopHandler.removeCallbacks(stopRemoteRunnable)
         startDotClockIfNeeded()
         val appWv = activeInstalledApp?.let { appWebViews[it.url] }
         if (appWv != null) {
@@ -2822,13 +2946,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (phoneRemoteServer?.isRunning() == true) {
-            phoneRemoteServer?.stop()
-            updatePhoneRemoteIndicator()
+        if (!openingInternalScreen && phoneRemoteServer?.isRunning() == true) {
+            remoteStopHandler.removeCallbacks(stopRemoteRunnable)
+            remoteStopHandler.postDelayed(stopRemoteRunnable, REMOTE_BACKGROUND_TIMEOUT_MS)
         }
     }
 
     override fun onDestroy() {
+        remoteStopHandler.removeCallbacks(stopRemoteRunnable)
         stopDotClock()
         phoneRemoteServer?.stop()
         dismissAppPopupWebView()
@@ -2837,5 +2962,10 @@ class MainActivity : AppCompatActivity() {
         appWebViews.clear()
         tabs.forEach { it.webView?.destroy() }
         super.onDestroy()
+    }
+
+    companion object {
+        private const val MAX_LIVE_INACTIVE_TABS = 2
+        private const val REMOTE_BACKGROUND_TIMEOUT_MS = 120_000L
     }
 }

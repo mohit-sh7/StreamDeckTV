@@ -5,6 +5,7 @@ import com.streamtv.browser.browser.BackHistoryHelper
 import com.streamtv.browser.browser.BrowserUrlPolicy
 import com.streamtv.browser.browser.UrlHelper
 import com.streamtv.browser.extensions.ExtensionManager
+import com.streamtv.browser.player.PlayerHeaderPolicy
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
@@ -162,5 +163,41 @@ class BrowserCoreTests {
             assertTrue("${t.id} textPrimaryHex", hexRegex.matches(t.textPrimaryHex))
             assertTrue("${t.id} textSecondaryHex", hexRegex.matches(t.textSecondaryHex))
         }
+    }
+
+    @Test
+    fun `extension match pattern checks scheme host and path separately`() {
+        assertTrue(ExtensionManager.matchesPattern("https://www.youtube.com/tv", "https://*.youtube.com/tv"))
+        assertFalse(ExtensionManager.matchesPattern("http://www.youtube.com/tv", "https://*.youtube.com/tv"))
+        assertFalse(ExtensionManager.matchesPattern("https://evil.com/youtube.com/tv", "https://*.youtube.com/*"))
+        assertFalse(ExtensionManager.matchesPattern("https://www.youtube.com/watch", "https://*.youtube.com/tv"))
+        assertTrue(ExtensionManager.matchesPattern("https://youtube.com/tv/browse", "*://*.youtube.com/tv*"))
+    }
+
+    @Test
+    fun `exo player headers never leak cookies to unrelated domains`() {
+        assertTrue(PlayerHeaderPolicy.shouldShareCookies("https://www.hotstar.com/in/shows", "https://hses.hotstar.com/live/master.m3u8"))
+        assertFalse(PlayerHeaderPolicy.shouldShareCookies("https://www.hotstar.com/in/shows", "https://cdn.otherdomain.net/master.m3u8"))
+        assertTrue(PlayerHeaderPolicy.shouldShareCookies("https://www.example.co.uk/watch", "https://media.example.co.uk/stream.mp4"))
+        assertFalse(PlayerHeaderPolicy.shouldShareCookies("https://www.example.co.uk/watch", "https://media.other.co.uk/stream.mp4"))
+
+        val sameSite = PlayerHeaderPolicy.buildHeaders(
+            streamUrl = "https://hses.hotstar.com/live.m3u8",
+            sourcePageUrl = "https://www.hotstar.com/in/live",
+            userAgent = "StreamDeckUA",
+            cookiesForStream = "sid=secret"
+        )
+        assertEquals("secret".let { "sid=$it" }, sameSite["Cookie"])
+        assertEquals("https://www.hotstar.com/in/live", sameSite["Referer"])
+        assertEquals("StreamDeckUA", sameSite["User-Agent"])
+
+        val crossSite = PlayerHeaderPolicy.buildHeaders(
+            streamUrl = "https://unrelated-cdn.example.net/live.m3u8",
+            sourcePageUrl = "https://www.hotstar.com/in/live",
+            userAgent = "StreamDeckUA",
+            cookiesForStream = "sid=secret"
+        )
+        assertEquals(null, crossSite["Cookie"])
+        assertEquals("https://www.hotstar.com/in/live", crossSite["Referer"])
     }
 }

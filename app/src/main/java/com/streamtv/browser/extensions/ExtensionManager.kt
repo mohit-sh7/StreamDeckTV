@@ -257,9 +257,47 @@ class ExtensionManager(context: Context) {
             if (clean.isEmpty() || clean == "*" || clean == "*://*/*" || clean == "<all_urls>") {
                 return true
             }
-            val regexStr = buildString {
+            val parsedUrl = try {
+                java.net.URI(url)
+            } catch (_: Exception) {
+                return false
+            }
+            val urlScheme = parsedUrl.scheme?.lowercase() ?: return false
+            val urlHost = parsedUrl.host?.lowercase() ?: return false
+            val urlPath = (parsedUrl.rawPath?.ifEmpty { "/" } ?: "/")
+
+            val schemeEnd = clean.indexOf("://")
+            if (schemeEnd <= 0) {
+                return false
+            }
+            val patScheme = clean.substring(0, schemeEnd).lowercase()
+            val afterScheme = clean.substring(schemeEnd + 3)
+            val pathStart = afterScheme.indexOf('/')
+            val patHost = (if (pathStart >= 0) afterScheme.substring(0, pathStart) else afterScheme).lowercase()
+            val patPath = if (pathStart >= 0) afterScheme.substring(pathStart) else "/*"
+
+            // 1. Scheme check
+            val schemeOk = when (patScheme) {
+                "*" -> urlScheme == "http" || urlScheme == "https"
+                else -> urlScheme == patScheme
+            }
+            if (!schemeOk) return false
+
+            // 2. Host check (exact, "*", or "*.example.com")
+            val hostOk = when {
+                patHost == "*" -> true
+                patHost.startsWith("*.") -> {
+                    val base = patHost.removePrefix("*.")
+                    urlHost == base || urlHost.endsWith(".$base")
+                }
+                else -> urlHost == patHost
+            }
+            if (!hostOk) return false
+
+            // 3. Path check (wildcard "*" supported inside path only)
+            val pathRegex = buildString {
                 append("^")
-                clean.forEach { ch ->
+                patPath.forEach { ch ->
                     when (ch) {
                         '*' -> append(".*")
                         '.', '?', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|', '\\' -> {
@@ -271,9 +309,9 @@ class ExtensionManager(context: Context) {
                 append("$")
             }
             return try {
-                Regex(regexStr, RegexOption.IGNORE_CASE).containsMatchIn(url)
+                Regex(pathRegex, RegexOption.IGNORE_CASE).matches(urlPath)
             } catch (_: Exception) {
-                url.contains(clean, ignoreCase = true)
+                false
             }
         }
     }

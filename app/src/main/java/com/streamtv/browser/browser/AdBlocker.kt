@@ -216,6 +216,7 @@ class AdBlocker(context: Context) {
             "ytlr-ad-overlay-renderer",
             "ytlr-companion-ad-renderer",
             "[data-testid*=\"ad-container\"]",
+            "div[data-testid^=\"ad-media\"]",
             "[class*=\"AdContainer\"]",
             "[class*=\"ad-overlay\"]"
         )
@@ -245,7 +246,7 @@ class AdBlocker(context: Context) {
                 };
               }
 
-              // 2. Prune SSAI / VAST / adBreaks from Hotstar playback JSON
+              // 2. Brave/uBlock json-prune for Hotstar SSAI / VAST / intervention_data
               function pruneHotstarAds(obj) {
                 if (!obj || typeof obj !== 'object') return obj;
                 try {
@@ -256,6 +257,16 @@ class AdBlocker(context: Context) {
                   delete obj.vastUrl;
                   delete obj.adServerUrl;
                   delete obj.ssai;
+                  var wrappers = obj.success && obj.success.page && obj.success.page.spaces &&
+                    obj.success.page.spaces.player && obj.success.page.spaces.player.widget_wrappers;
+                  if (Array.isArray(wrappers)) {
+                    for (var i = 0; i < wrappers.length; i++) {
+                      var data = wrappers[i] && wrappers[i].widget && wrappers[i].widget.data;
+                      if (data && data.intervention_data) {
+                        delete data.intervention_data;
+                      }
+                    }
+                  }
                 } catch(e) {}
                 return obj;
               }

@@ -240,6 +240,20 @@ class BrowserStorage(context: Context) {
         return clamped
     }
 
+    fun getDrmPermission(origin: String?): Boolean? {
+        val key = origin?.trim()?.lowercase() ?: return null
+        if (key.isEmpty()) return null
+        val prefKey = "$KEY_DRM_PREFIX$key"
+        return if (prefs.contains(prefKey)) prefs.getBoolean(prefKey, false) else null
+    }
+
+    fun setDrmPermission(origin: String?, allowed: Boolean) {
+        val key = origin?.trim()?.lowercase() ?: return
+        if (key.isNotEmpty()) {
+            prefs.edit().putBoolean("$KEY_DRM_PREFIX$key", allowed).apply()
+        }
+    }
+
     private fun defaultBookmarks(): MutableList<Bookmark> = mutableListOf(
         Bookmark("yt", "YouTube TV", "https://www.youtube.com/tv", "#FF3B30"),
         Bookmark("hotstar", "Hotstar", "https://www.hotstar.com", "#1F80E0"),
@@ -257,6 +271,7 @@ class BrowserStorage(context: Context) {
         private const val KEY_SAVED_TABS = "saved_tabs_json"
         private const val KEY_ACTIVE_TAB_INDEX = "saved_active_tab_index"
         private const val KEY_ZOOM_PREFIX = "site_zoom_"
+        private const val KEY_DRM_PREFIX = "drm_perm_"
         private const val MAX_HISTORY = 100
         private val ACCENT_PALETTE = listOf("#00D4FF", "#FF3B30", "#9146FF", "#E5A00D", "#34C759", "#FF9500")
     }
