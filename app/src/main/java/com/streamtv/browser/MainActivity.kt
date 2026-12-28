@@ -98,6 +98,19 @@ class MainActivity : AppCompatActivity() {
     private var backLongPressConsumed = false
     private var previousFocusView: View? = null
     private var pendingFailedUrl: String? = null
+    private var wallpaperRequestGen = 0L
+    private val clockHandler = Handler(Looper.getMainLooper())
+    private val clockRunnable = object : Runnable {
+        override fun run() {
+            if (themeManager.currentTheme == ThemeManager.UiTheme.DOT_STYLE &&
+                binding.homeContainer.visibility == View.VISIBLE
+            ) {
+                updateDotClockNow()
+                val delayMs = 60_000L - (System.currentTimeMillis() % 60_000L)
+                clockHandler.postDelayed(this, delayMs.coerceAtLeast(1_000L))
+            }
+        }
+    }
 
     private data class PendingDownload(
         val url: String,
@@ -582,7 +595,7 @@ class MainActivity : AppCompatActivity() {
         container.addView(etTitle)
         container.addView(etSiteUrl)
 
-        AlertDialog.Builder(this)
+        themedDialogBuilder()
             .setTitle("Add Site Bookmark")
             .setView(container)
             .setPositiveButton("Add") { _, _ ->
@@ -686,10 +699,8 @@ class MainActivity : AppCompatActivity() {
             binding.homeLeftSidebar.visibility = View.VISIBLE
             binding.homeClockCard.visibility = View.VISIBLE
             binding.homeClockCard.background = themeManager.createSurfaceDrawable(theme, density)
-            val now = Date()
-            binding.tvClockDate.text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now)
+            updateDotClockNow()
             binding.tvClockDate.setTextColor(textSecondary)
-            binding.tvClockTime.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
             binding.tvClockTime.setTextColor(textPrimary)
             binding.tvClockTime.typeface = android.graphics.Typeface.MONOSPACE
             binding.tvClockStatus.text = if (adBlocker.isEnabled) "● Ad blocking on" else "○ Ad blocking off"
@@ -702,6 +713,11 @@ class MainActivity : AppCompatActivity() {
             binding.homeLeftSidebar.visibility = View.GONE
             binding.tvSectionSites.visibility = View.VISIBLE
             binding.rvCircleSites.visibility = View.VISIBLE
+        }
+        if (isDotStyle && binding.homeContainer.visibility == View.VISIBLE) {
+            startDotClockIfNeeded()
+        } else {
+            stopDotClock()
         }
 
         // Hero & Search alignment + sizing
@@ -755,25 +771,63 @@ class MainActivity : AppCompatActivity() {
         }
         binding.topToolbar.background = toolbarBg
 
+        val reqGen = ++wallpaperRequestGen
         val preset = themeManager.currentWallpaper
         if (preset == ThemeManager.WallpaperPreset.BING_DAILY) {
             binding.ivHomeWallpaper.visibility = View.VISIBLE
             binding.homeScrim.visibility = View.VISIBLE
-            binding.ivHomeWallpaper.setImageDrawable(themeManager.createBackgroundDrawable(theme))
+            if (theme.isLight) {
+                binding.homeScrim.setBackgroundColor(Color.parseColor("#CC" + theme.bgHex.removePrefix("#")))
+            } else {
+                binding.homeScrim.setBackgroundResource(R.drawable.hero_scrim)
+            }
+            binding.ivHomeWallpaper.setImageDrawable(themeManager.createBackgroundDrawable(theme, density))
             themeManager.fetchBingDailyWallpaper { bmp ->
                 if (bmp != null) {
-                    runOnUiThread { binding.ivHomeWallpaper.setImageBitmap(bmp) }
+                    runOnUiThread {
+                        if (reqGen == wallpaperRequestGen &&
+                            themeManager.currentWallpaper == ThemeManager.WallpaperPreset.BING_DAILY
+                        ) {
+                            binding.ivHomeWallpaper.setImageBitmap(bmp)
+                        }
+                    }
                 }
             }
         } else {
-            binding.homeScrim.visibility = View.GONE
-            if (theme == ThemeManager.UiTheme.SOFT_DARK || theme == ThemeManager.UiTheme.GLASS) {
-                binding.ivHomeWallpaper.visibility = View.VISIBLE
-                binding.ivHomeWallpaper.setImageDrawable(themeManager.createGradientDrawable(preset))
+            binding.ivHomeWallpaper.visibility = View.VISIBLE
+            binding.ivHomeWallpaper.setImageDrawable(themeManager.createGradientDrawable(preset))
+            if (theme.isLight) {
+                binding.homeScrim.visibility = View.VISIBLE
+                binding.homeScrim.setBackgroundColor(Color.parseColor("#CC" + theme.bgHex.removePrefix("#")))
             } else {
-                binding.ivHomeWallpaper.visibility = View.GONE
+                binding.homeScrim.visibility = View.GONE
             }
         }
+    }
+
+    private fun themedDialogBuilder(): AlertDialog.Builder {
+        return AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
+    }
+
+    private fun updateDotClockNow() {
+        val now = Date()
+        binding.tvClockDate.text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now)
+        binding.tvClockTime.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+    }
+
+    private fun startDotClockIfNeeded() {
+        clockHandler.removeCallbacks(clockRunnable)
+        if (themeManager.currentTheme == ThemeManager.UiTheme.DOT_STYLE &&
+            binding.homeContainer.visibility == View.VISIBLE
+        ) {
+            updateDotClockNow()
+            val delayMs = 60_000L - (System.currentTimeMillis() % 60_000L)
+            clockHandler.postDelayed(clockRunnable, delayMs.coerceAtLeast(1_000L))
+        }
+    }
+
+    private fun stopDotClock() {
+        clockHandler.removeCallbacks(clockRunnable)
     }
 
     private fun captureFocusBeforeOverlay() {
@@ -1101,6 +1155,7 @@ class MainActivity : AppCompatActivity() {
     private fun openInstalledApp(app: InstalledApp) {
         pauseActiveWebMedia()
         hideWebErrorScreen()
+        stopDotClock()
         activeInstalledApp = app
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         binding.floatingToolbarWrap.visibility = View.GONE
@@ -1218,6 +1273,7 @@ class MainActivity : AppCompatActivity() {
             switchToTab(activeTabIndex)
         } else {
             binding.homeContainer.visibility = View.VISIBLE
+            startDotClockIfNeeded()
             binding.cursorLayout.invalidate()
             binding.btnHomeSearch.requestFocus()
         }
@@ -1438,11 +1494,13 @@ class MainActivity : AppCompatActivity() {
         if (tab.isHome) {
             pauseWebView(tab.webView)
             binding.homeContainer.visibility = View.VISIBLE
+            startDotClockIfNeeded()
             binding.etUrl.setText("")
             binding.progressBar.visibility = View.GONE
             toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
             binding.floatingToolbarWrap.visibility = View.GONE
         } else {
+            stopDotClock()
             binding.homeContainer.visibility = View.GONE
             val hadWebView = tab.webView != null
             val wv = ensureWebView(tab)
@@ -1469,6 +1527,7 @@ class MainActivity : AppCompatActivity() {
         tab.isHome = true
         tab.title = "Home"
         binding.homeContainer.visibility = View.VISIBLE
+        startDotClockIfNeeded()
         binding.webViewContainer.removeAllViews()
         binding.etUrl.setText("")
         binding.progressBar.visibility = View.GONE
@@ -1494,6 +1553,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadUrlInActiveTab(url: String) {
         hideWebErrorScreen()
+        stopDotClock()
         val profile = SiteProfileManager.resolveProfile(url)
         val targetUrl = profile.redirectUrl ?: url
 
@@ -2048,7 +2108,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAdBlockDialog() {
         val state = if (adBlocker.isEnabled) "Enabled" else "Disabled"
-        AlertDialog.Builder(this)
+        themedDialogBuilder()
             .setTitle("Ad & Popup Blocker ($state)")
             .setMessage("Blocked ${adBlocker.blockedCount.get()} requests this session.")
             .setPositiveButton(if (adBlocker.isEnabled) "Disable" else "Enable") { _, _ ->
@@ -2060,7 +2120,7 @@ class MainActivity : AppCompatActivity() {
                     hint = "Paste EasyList rules (||ads.com^, ##.ad-banner)"
                     minLines = 3
                 }
-                AlertDialog.Builder(this)
+                themedDialogBuilder()
                     .setTitle("Import EasyList / Block Rules")
                     .setView(input)
                     .setPositiveButton("Import") { _, _ ->
@@ -2075,11 +2135,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showExtensionsDialog() {
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val typeface = themeManager.typefaceFor(theme)
+
         val dialogView = layoutInflater.inflate(R.layout.dialog_extensions, null)
+        dialogView.background = themeManager.createBackgroundDrawable(theme, density)
         val container = dialogView.findViewById<LinearLayout>(R.id.extensionsListContainer)
         val btnAdd = dialogView.findViewById<TextView>(R.id.btnAddExtension)
+        btnAdd.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
+        btnAdd.setTextColor(textPrimary)
+        btnAdd.typeface = typeface
 
-        val dialog = AlertDialog.Builder(this)
+        val dialog = themedDialogBuilder()
             .setView(dialogView)
             .setNegativeButton("Close", null)
             .create()
@@ -2091,10 +2160,11 @@ class MainActivity : AppCompatActivity() {
                     val status = if (ext.enabled) "ON" else "OFF"
                     val tag = if (ext.builtIn) "Built-in" else "Custom"
                     text = "[$status] ${ext.name} ($tag)\n${ext.description}\nMatch: ${ext.matchPattern}"
-                    setTextColor(getColor(R.color.tv_text_primary))
+                    setTextColor(textPrimary)
+                    this.typeface = typeface
                     textSize = 14f
                     setPadding(24, 18, 24, 18)
-                    setBackgroundResource(R.drawable.tv_focus_bg)
+                    background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = ext.enabled)
                     isFocusable = true
                     isClickable = true
                     layoutParams = LinearLayout.LayoutParams(
@@ -2152,7 +2222,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(etCss)
         layout.addView(etJs)
 
-        AlertDialog.Builder(this)
+        themedDialogBuilder()
             .setTitle("Install Userscript / Extension")
             .setView(layout)
             .setPositiveButton("Install") { _, _ ->
@@ -2373,12 +2443,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        stopDotClock()
         pauseActiveWebMedia()
         saveTabsState()
     }
 
     override fun onResume() {
         super.onResume()
+        startDotClockIfNeeded()
         val appWv = activeInstalledApp?.let { appWebViews[it.url] }
         if (appWv != null) {
             resumeWebView(appWv)
@@ -2391,6 +2463,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopDotClock()
         phoneRemoteServer?.stop()
         dismissAppPopupWebView()
         binding.wvOnboarding.destroy()

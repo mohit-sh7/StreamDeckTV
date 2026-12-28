@@ -17,8 +17,12 @@ import android.graphics.drawable.shapes.RectShape
 import androidx.core.content.res.ResourcesCompat
 import com.streamtv.browser.R
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -244,6 +248,16 @@ class ThemeManager(context: Context) {
 
     fun fetchBingDailyWallpaper(onResult: (Bitmap?) -> Unit) {
         executor.execute {
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val cacheFile = File(appContext.cacheDir, "bing_daily_wallpaper.jpg")
+            val cachedDate = prefs.getString(KEY_BING_CACHE_DATE, null)
+            if (cachedDate == today && cacheFile.exists() && cacheFile.length() > 0L) {
+                val cachedBmp = BitmapFactory.decodeFile(cacheFile.absolutePath)
+                if (cachedBmp != null) {
+                    onResult(cachedBmp)
+                    return@execute
+                }
+            }
             try {
                 val apiUrl = URL("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=en-US")
                 val conn = (apiUrl.openConnection() as HttpURLConnection).apply {
@@ -264,11 +278,20 @@ class ThemeManager(context: Context) {
                     connectTimeout = 8000
                     readTimeout = 8000
                 }
-                val bmp = imgConn.inputStream.use { BitmapFactory.decodeStream(it) }
+                val bytes = imgConn.inputStream.use { it.readBytes() }
                 imgConn.disconnect()
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bmp != null) {
+                    try {
+                        cacheFile.writeBytes(bytes)
+                        prefs.edit().putString(KEY_BING_CACHE_DATE, today).apply()
+                    } catch (_: Exception) {
+                    }
+                }
                 onResult(bmp)
             } catch (_: Exception) {
-                onResult(null)
+                val fallback = if (cacheFile.exists()) BitmapFactory.decodeFile(cacheFile.absolutePath) else null
+                onResult(fallback)
             }
         }
     }
@@ -279,5 +302,6 @@ class ThemeManager(context: Context) {
         private const val KEY_WALLPAPER = "wallpaper_preset"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_SEARCH_ENGINE = "search_engine"
+        private const val KEY_BING_CACHE_DATE = "bing_cache_date"
     }
 }
