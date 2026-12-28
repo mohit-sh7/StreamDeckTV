@@ -198,8 +198,24 @@ object SiteProfileManager {
         (document.head || document.documentElement).appendChild(focusStyle);
 
         var currentEl = null;
+        var lastNonModalEl = null;
+        var wasInModal = false;
 
         var focusableSelector = 'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [data-testid*="card"], [data-testid*="season"], [data-testid*="episode"], [data-testid*="button"], [onclick], [tabindex]:not([tabindex="-1"]), input, select, textarea, video';
+
+        function rectInTop(el) {
+            var r = el.getBoundingClientRect();
+            var doc = el.ownerDocument;
+            if (!doc || doc === document) return r;
+            try {
+                var fe = doc.defaultView && doc.defaultView.frameElement;
+                if (fe) {
+                    var fr = fe.getBoundingClientRect();
+                    return { left: r.left + fr.left, top: r.top + fr.top, right: r.right + fr.left, bottom: r.bottom + fr.top, width: r.width, height: r.height };
+                }
+            } catch(e) {}
+            return r;
+        }
 
         function collectDeep(root, out, seen) {
             if (!root || !root.querySelectorAll) return;
@@ -214,10 +230,16 @@ object SiteProfileManager {
                 if (node.shadowRoot) {
                     collectDeep(node.shadowRoot, out, seen);
                 }
+                if (node.tagName === 'IFRAME') {
+                    try {
+                        var idoc = node.contentDocument;
+                        if (idoc && idoc.body) collectDeep(idoc, out, seen);
+                    } catch(e) {}
+                }
                 if (!seen.has(node) && node.children.length <= 6) {
-                    var r = node.getBoundingClientRect();
+                    var r = rectInTop(node);
                     if (r.width >= 20 && r.height >= 20 && r.width <= window.innerWidth * 0.9 && r.height <= window.innerHeight * 0.65) {
-                        var cs = window.getComputedStyle(node);
+                        var cs = (node.ownerDocument.defaultView || window).getComputedStyle(node);
                         if (cs.cursor === 'pointer' && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0' && cs.pointerEvents !== 'none') {
                             if (!node.querySelector || !node.querySelector('a[href], button, [role="button"], [role="link"]')) {
                                 seen.add(node);
@@ -231,9 +253,9 @@ object SiteProfileManager {
 
         function isVisibleBox(el) {
             if (!el) return false;
-            var r = el.getBoundingClientRect();
+            var r = rectInTop(el);
             if (r.width < 16 || r.height < 16) return false;
-            var cs = window.getComputedStyle(el);
+            var cs = (el.ownerDocument.defaultView || window).getComputedStyle(el);
             return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
         }
 
@@ -242,7 +264,7 @@ object SiteProfileManager {
             for (var i = dialogs.length - 1; i >= 0; i--) {
                 var d = dialogs[i];
                 if (!isVisibleBox(d)) continue;
-                var r = d.getBoundingClientRect();
+                var r = rectInTop(d);
                 if (r.width > 180 && r.height > 180 && (d.querySelector(focusableSelector) || d.shadowRoot)) {
                     return { root: d, isModal: true };
                 }
@@ -256,7 +278,7 @@ object SiteProfileManager {
                 var cs = window.getComputedStyle(n);
                 if (cs.position !== 'fixed') continue;
                 if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
-                var r2 = n.getBoundingClientRect();
+                var r2 = rectInTop(n);
                 var z = parseInt(cs.zIndex, 10);
                 if (isNaN(z)) z = 0;
                 if (z > bestZ && r2.width > window.innerWidth * 0.35 && r2.height > window.innerHeight * 0.35 && n.querySelector(focusableSelector)) {
@@ -271,6 +293,7 @@ object SiteProfileManager {
         }
 
         function isNotCovered(el, r) {
+            if (el.ownerDocument !== document) return true;
             var cx = r.left + r.width / 2;
             var cy = r.top + r.height / 2;
             if (cx < 0 || cy < 0 || cx >= window.innerWidth || cy >= window.innerHeight) return true;
@@ -287,9 +310,9 @@ object SiteProfileManager {
             return list.filter(function(el) {
                 if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
                 if (el.closest && el.closest('[aria-hidden="true"]')) return false;
-                var r = el.getBoundingClientRect();
+                var r = rectInTop(el);
                 if (r.width < 16 || r.height < 16) return false;
-                var cs = window.getComputedStyle(el);
+                var cs = (el.ownerDocument.defaultView || window).getComputedStyle(el);
                 if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.pointerEvents === 'none') return false;
                 if (r.bottom < -200 || r.top > window.innerHeight + 400 || r.right < 0) return false;
                 return isNotCovered(el, r);
@@ -299,7 +322,7 @@ object SiteProfileManager {
         function findScrollParent(el) {
             var p = el ? el.parentElement : null;
             while (p && p !== document.body && p !== document.documentElement) {
-                var cs = window.getComputedStyle(p);
+                var cs = (p.ownerDocument.defaultView || window).getComputedStyle(p);
                 if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 4) {
                     return p;
                 }
@@ -309,20 +332,37 @@ object SiteProfileManager {
         }
 
         function setFocus(el) {
-            if (currentEl) currentEl.classList.remove('streamtv-focus');
+            if (currentEl) {
+                currentEl.classList.remove('streamtv-focus');
+                try { currentEl.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false })); } catch(e) {}
+            }
             currentEl = el;
             if (currentEl) {
                 currentEl.classList.add('streamtv-focus');
-                try { currentEl.focus({ preventScroll: true }); } catch(e) {}
-                currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                try {
+                    currentEl.focus({ preventScroll: true });
+                    currentEl.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+                    currentEl.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+                } catch(e) {}
+                try { currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch(e) {}
             }
         }
 
         function syncFocusToActiveScreen() {
             var scope = getActiveScope();
+            if (scope.isModal && !wasInModal && currentEl) {
+                lastNonModalEl = currentEl;
+            } else if (!scope.isModal && wasInModal) {
+                wasInModal = false;
+                if (lastNonModalEl && lastNonModalEl.ownerDocument.contains(lastNonModalEl)) {
+                    setFocus(lastNonModalEl);
+                    return;
+                }
+            }
+            wasInModal = scope.isModal;
             var items = getFocusables();
             if (!items.length) return;
-            if (!currentEl || !document.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
+            if (!currentEl || !currentEl.ownerDocument.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
                 setFocus(items[0]);
             }
         }
@@ -336,20 +376,53 @@ object SiteProfileManager {
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch(e) {}
 
+        // WICG / js-spatial-navigation / lrud-spatial edge-to-edge + overlap scoring
+        function scoreCandidate(cur, r, dir) {
+            var primaryGap = -1;
+            var overlap = 0;
+            var crossGap = 0;
+            if (dir === 'RIGHT') {
+                if (r.left < cur.right - 6) return Infinity;
+                primaryGap = Math.max(0, r.left - cur.right);
+                overlap = Math.max(0, Math.min(cur.bottom, r.bottom) - Math.max(cur.top, r.top));
+                crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.top - cur.bottom), Math.abs(cur.top - r.bottom));
+            } else if (dir === 'LEFT') {
+                if (r.right > cur.left + 6) return Infinity;
+                primaryGap = Math.max(0, cur.left - r.right);
+                overlap = Math.max(0, Math.min(cur.bottom, r.bottom) - Math.max(cur.top, r.top));
+                crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.top - cur.bottom), Math.abs(cur.top - r.bottom));
+            } else if (dir === 'DOWN') {
+                if (r.top < cur.bottom - 6) return Infinity;
+                primaryGap = Math.max(0, r.top - cur.bottom);
+                overlap = Math.max(0, Math.min(cur.right, r.right) - Math.max(cur.left, r.left));
+                crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.left - cur.right), Math.abs(cur.left - r.right));
+            } else if (dir === 'UP') {
+                if (r.bottom > cur.top + 6) return Infinity;
+                primaryGap = Math.max(0, cur.top - r.bottom);
+                overlap = Math.max(0, Math.min(cur.right, r.right) - Math.max(cur.left, r.left));
+                crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.left - cur.right), Math.abs(cur.left - r.right));
+            }
+            var alignmentPenalty = overlap > 0 ? 0 : (crossGap * 2.8 + 40);
+            var centerDelta = (dir === 'LEFT' || dir === 'RIGHT')
+                ? Math.abs((r.top + r.height / 2) - (cur.top + cur.height / 2)) * 0.25
+                : Math.abs((r.left + r.width / 2) - (cur.left + cur.width / 2)) * 0.25;
+            return primaryGap + alignmentPenalty + centerDelta;
+        }
+
         window.__streamTvGetTapPoint = function() {
-            if (!currentEl || !document.contains(currentEl)) return '';
+            if (!currentEl || !currentEl.ownerDocument.contains(currentEl)) return '';
             var target = currentEl;
             if (target.tagName === 'DIV') {
                 var inner = target.querySelector('a[href], button, [role="button"]');
                 if (inner) target = inner;
             }
-            var r = target.getBoundingClientRect();
+            var r = rectInTop(target);
             if (r.width <= 0 || r.height <= 0) return '';
             var x = r.left + r.width / 2;
             var y = r.top + r.height / 2;
             if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) {
-                target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
-                r = target.getBoundingClientRect();
+                try { target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' }); } catch(e) {}
+                r = rectInTop(target);
                 x = r.left + r.width / 2;
                 y = r.top + r.height / 2;
             }
@@ -367,7 +440,7 @@ object SiteProfileManager {
 
         window.__streamTvMove = function(dir) {
             if (dir === 'ENTER') {
-                if (currentEl && document.contains(currentEl)) {
+                if (currentEl && currentEl.ownerDocument.contains(currentEl)) {
                     var target = currentEl;
                     if (target.tagName === 'DIV') {
                         var inner = target.querySelector('a[href], button, [role="button"]');
@@ -386,40 +459,22 @@ object SiteProfileManager {
             var scope = getActiveScope();
             var items = getFocusables();
             if (!items.length) return scope.isModal ? 'MOVED' : 'AT_TOP';
-            if (!currentEl || !document.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
+            if (!currentEl || !currentEl.ownerDocument.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
                 setFocus(items[0]);
                 return 'MOVED';
             }
-            var cur = currentEl.getBoundingClientRect();
-            var cx = cur.left + cur.width / 2;
-            var cy = cur.top + cur.height / 2;
-
+            var cur = rectInTop(currentEl);
             var best = null;
             var bestScore = Infinity;
 
             for (var i = 0; i < items.length; i++) {
                 var el = items[i];
                 if (el === currentEl) continue;
-                var r = el.getBoundingClientRect();
-                var ex = r.left + r.width / 2;
-                var ey = r.top + r.height / 2;
-                var dx = ex - cx;
-                var dy = ey - cy;
-
-                var valid = false;
-                var primary = 0;
-                var secondary = 0;
-                if (dir === 'RIGHT' && dx > 10) { valid = true; primary = dx; secondary = Math.abs(dy); }
-                else if (dir === 'LEFT' && dx < -10) { valid = true; primary = -dx; secondary = Math.abs(dy); }
-                else if (dir === 'DOWN' && dy > 10) { valid = true; primary = dy; secondary = Math.abs(dx); }
-                else if (dir === 'UP' && dy < -10) { valid = true; primary = -dy; secondary = Math.abs(dx); }
-
-                if (valid) {
-                    var score = primary + secondary * 2.5;
-                    if (score < bestScore) {
-                        bestScore = score;
-                        best = el;
-                    }
+                var r = rectInTop(el);
+                var score = scoreCandidate(cur, r, dir);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = el;
                 }
             }
 
