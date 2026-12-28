@@ -368,15 +368,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun showFloatingToolbar(focusSearch: Boolean = true) {
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
+        binding.floatingToolbarWrap.animate().cancel()
         if (binding.floatingToolbarWrap.visibility != View.VISIBLE) {
             binding.floatingToolbarWrap.visibility = View.VISIBLE
-            binding.floatingToolbarWrap.translationY = -120f
+            binding.floatingToolbarWrap.translationY = -48f
             binding.floatingToolbarWrap.alpha = 0f
             binding.floatingToolbarWrap.animate()
                 .translationY(0f)
                 .alpha(1f)
-                .setDuration(200)
+                .setDuration(90)
                 .start()
+        } else {
+            binding.floatingToolbarWrap.translationY = 0f
+            binding.floatingToolbarWrap.alpha = 1f
         }
         if (focusSearch) {
             binding.etUrl.requestFocus()
@@ -389,16 +393,13 @@ class MainActivity : AppCompatActivity() {
     private fun hideFloatingToolbar() {
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         binding.tvToolbarTooltip.visibility = View.GONE
+        binding.floatingToolbarWrap.animate().cancel()
         if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
-            binding.floatingToolbarWrap.animate()
-                .translationY(-120f)
-                .alpha(0f)
-                .setDuration(180)
-                .withEndAction {
-                    binding.floatingToolbarWrap.visibility = View.GONE
-                    activeTab().webView?.requestFocus()
-                }
-                .start()
+            binding.floatingToolbarWrap.visibility = View.GONE
+            binding.floatingToolbarWrap.translationY = 0f
+            binding.floatingToolbarWrap.alpha = 1f
+            val target = activeInstalledApp?.let { appWebViews[it.url] } ?: activeTab().webView
+            target?.requestFocus()
         }
     }
 
@@ -2344,6 +2345,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Dismiss floating toolbar immediately on DPAD_DOWN from any toolbar control
+        if (binding.floatingToolbarWrap.visibility == View.VISIBLE && event.action == KeyEvent.ACTION_DOWN) {
+            scheduleToolbarAutoHide()
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN &&
+                currentFocus != null &&
+                isDescendantOf(currentFocus!!, binding.floatingToolbarWrap)
+            ) {
+                hideFloatingToolbar()
+                return true
+            }
+        }
+
         // Only route D-pad to active web mode when WebView itself has focus
         val currentFocusView = currentFocus
         val appWv = activeInstalledApp?.let { appWebViews[it.url] }
@@ -2374,12 +2387,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 SiteProfileManager.InputMode.SPATIAL_DPAD -> {
                     if (wv != null && event.action == KeyEvent.ACTION_DOWN) {
-                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && wv.scrollY == 0 &&
-                            binding.floatingToolbarWrap.visibility != View.VISIBLE
-                        ) {
-                            showFloatingToolbar(focusSearch = true)
-                            return true
-                        }
                         val dir = when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP -> "UP"
                             KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
@@ -2389,7 +2396,13 @@ class MainActivity : AppCompatActivity() {
                             else -> null
                         }
                         if (dir != null) {
-                            SiteProfileManager.dispatchSpatialKey(wv, dir)
+                            SiteProfileManager.dispatchSpatialKey(wv, dir) {
+                                if (binding.floatingToolbarWrap.visibility != View.VISIBLE &&
+                                    activeInstalledApp == null
+                                ) {
+                                    showFloatingToolbar(focusSearch = true)
+                                }
+                            }
                             return true
                         }
                     } else if (event.action == KeyEvent.ACTION_UP && event.keyCode in setOf(
@@ -2410,6 +2423,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun isDescendantOf(child: View, parent: View): Boolean {
+        var cur: Any? = child
+        while (cur is View) {
+            if (cur == parent) return true
+            cur = cur.parent
+        }
+        return false
     }
 
     @Deprecated("Deprecated in Java")

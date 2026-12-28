@@ -133,11 +133,14 @@ object SiteProfileManager {
     /**
      * Dispatches a directional/action command into the page's spatial nav or video player.
      */
-    fun dispatchSpatialKey(webView: WebView, direction: String) {
+    fun dispatchSpatialKey(webView: WebView, direction: String, onAtTop: (() -> Unit)? = null) {
         webView.evaluateJavascript(
-            "if(window.__streamTvMove){window.__streamTvMove('$direction');}",
-            null
-        )
+            "(function(){return window.__streamTvMove?window.__streamTvMove('$direction'):'NONE';})();"
+        ) { result ->
+            if (direction == "UP" && onAtTop != null && result?.contains("AT_TOP") == true) {
+                onAtTop()
+            }
+        }
     }
 
     fun dispatchMediaSeek(webView: WebView, secondsDelta: Int) {
@@ -161,17 +164,45 @@ object SiteProfileManager {
 
         var currentEl = null;
 
+        function getActiveScope() {
+            var dialogs = Array.prototype.slice.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"]'));
+            for (var i = dialogs.length - 1; i >= 0; i--) {
+                var d = dialogs[i];
+                var r = d.getBoundingClientRect();
+                var cs = window.getComputedStyle(d);
+                if (r.width > 180 && r.height > 180 && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') {
+                    return { root: d, isModal: true };
+                }
+            }
+            return { root: document, isModal: false };
+        }
+
         function getFocusables() {
-            var list = Array.prototype.slice.call(document.querySelectorAll(
-                'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [data-testid*="card"], [tabindex]:not([tabindex="-1"]), input, select, video'
+            var scope = getActiveScope();
+            var list = Array.prototype.slice.call(scope.root.querySelectorAll(
+                'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [data-testid*="card"], [tabindex]:not([tabindex="-1"]), input, select, video'
             ));
             return list.filter(function(el) {
+                if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+                if (el.closest('[aria-hidden="true"]')) return false;
                 var r = el.getBoundingClientRect();
                 if (r.width < 16 || r.height < 16) return false;
                 var cs = window.getComputedStyle(el);
-                if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.pointerEvents === 'none') return false;
                 return r.bottom >= -200 && r.top <= window.innerHeight + 400 && r.right >= 0;
             });
+        }
+
+        function findScrollParent(el) {
+            var p = el ? el.parentElement : null;
+            while (p && p !== document.body && p !== document.documentElement) {
+                var cs = window.getComputedStyle(p);
+                if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 4) {
+                    return p;
+                }
+                p = p.parentElement;
+            }
+            return null;
         }
 
         function setFocus(el) {
@@ -180,7 +211,7 @@ object SiteProfileManager {
             if (currentEl) {
                 currentEl.classList.add('streamtv-focus');
                 try { currentEl.focus({ preventScroll: true }); } catch(e) {}
-                currentEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
             }
         }
 
@@ -193,19 +224,27 @@ object SiteProfileManager {
 
         window.__streamTvMove = function(dir) {
             if (dir === 'ENTER') {
-                if (currentEl) {
+                if (currentEl && document.contains(currentEl)) {
                     currentEl.click();
+                    setTimeout(function() {
+                        var scope = getActiveScope();
+                        if (scope.isModal && (!currentEl || !scope.root.contains(currentEl))) {
+                            var modalItems = getFocusables();
+                            if (modalItems.length) setFocus(modalItems[0]);
+                        }
+                    }, 180);
                 } else {
                     var v = document.querySelector('video');
                     if (v) { if (v.paused) v.play(); else v.pause(); }
                 }
-                return;
+                return 'MOVED';
             }
+            var scope = getActiveScope();
             var items = getFocusables();
-            if (!items.length) return;
-            if (!currentEl || !document.contains(currentEl)) {
+            if (!items.length) return scope.isModal ? 'MOVED' : 'AT_TOP';
+            if (!currentEl || !document.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
                 setFocus(items[0]);
-                return;
+                return 'MOVED';
             }
             var cur = currentEl.getBoundingClientRect();
             var cx = cur.left + cur.width / 2;
@@ -242,11 +281,28 @@ object SiteProfileManager {
 
             if (best) {
                 setFocus(best);
-            } else if (dir === 'DOWN') {
-                window.scrollBy({ top: 320, behavior: 'smooth' });
-            } else if (dir === 'UP') {
-                window.scrollBy({ top: -320, behavior: 'smooth' });
+                return 'MOVED';
             }
+            var scroller = findScrollParent(currentEl);
+            if (dir === 'DOWN') {
+                if (scroller) {
+                    scroller.scrollBy({ top: 320, behavior: 'smooth' });
+                } else {
+                    window.scrollBy({ top: 320, behavior: 'smooth' });
+                }
+                return 'MOVED';
+            } else if (dir === 'UP') {
+                if (scroller && scroller.scrollTop > 2) {
+                    scroller.scrollBy({ top: -320, behavior: 'smooth' });
+                    return 'MOVED';
+                }
+                if (window.scrollY > 2) {
+                    window.scrollBy({ top: -320, behavior: 'smooth' });
+                    return 'MOVED';
+                }
+                return scope.isModal ? 'MOVED' : 'AT_TOP';
+            }
+            return 'MOVED';
         };
     """.trimIndent()
 }
