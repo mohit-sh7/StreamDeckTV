@@ -136,6 +136,27 @@ class TvCursorLayout @JvmOverloads constructor(
         return false
     }
 
+    fun nudgeFromRemote(keyCode: Int): Boolean {
+        if (!cursorEnabled || !hasVisibleWebView()) return false
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && cursorY <= 4f) {
+            onTopEdgeReached?.invoke()
+            return true
+        }
+        val dx = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -PHONE_REMOTE_STEP
+            KeyEvent.KEYCODE_DPAD_RIGHT -> PHONE_REMOTE_STEP
+            else -> 0f
+        }
+        val dy = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> -PHONE_REMOTE_STEP
+            KeyEvent.KEYCODE_DPAD_DOWN -> PHONE_REMOTE_STEP
+            else -> 0f
+        }
+        if (dx == 0f && dy == 0f) return false
+        moveCursorBy(dx, dy)
+        return true
+    }
+
     private fun hasVisibleWebView(): Boolean {
         val wv = targetWebViewProvider?.invoke() ?: return false
         return wv.visibility == View.VISIBLE
@@ -193,5 +214,6 @@ class TvCursorLayout @JvmOverloads constructor(
 
     companion object {
         private const val BASE_STEP = 11f
+        private const val PHONE_REMOTE_STEP = 80f
     }
 }

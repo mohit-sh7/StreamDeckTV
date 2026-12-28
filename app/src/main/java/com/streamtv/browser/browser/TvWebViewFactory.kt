@@ -25,7 +25,7 @@ object TvWebViewFactory {
 
             CookieManager.getInstance().apply {
                 setAcceptCookie(true)
-                setAcceptThirdPartyCookies(webView, false)
+                setAcceptThirdPartyCookies(webView, true)
             }
 
             settings.apply {
@@ -39,7 +39,7 @@ object TvWebViewFactory {
                 mediaPlaybackRequiresUserGesture = false
                 javaScriptCanOpenWindowsAutomatically = true
                 setSupportMultipleWindows(true)
-                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 cacheMode = WebSettings.LOAD_DEFAULT
                 if (useDesktopUa) {
                     userAgentString = DESKTOP_USER_AGENT

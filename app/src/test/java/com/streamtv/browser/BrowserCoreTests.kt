@@ -118,5 +118,8 @@ class BrowserCoreTests {
         assertTrue(UrlHelper.isPrivateLanHost("nas.local"))
         assertFalse(UrlHelper.isPrivateLanHost("172.32.0.1"))
         assertFalse(UrlHelper.isPrivateLanHost("youtube.com"))
+        assertEquals("https://example.com/watch", UrlHelper.upgradePublicHttpToHttps("http://example.com/watch"))
+        assertEquals("http://192.168.1.50:32400/web", UrlHelper.upgradePublicHttpToHttps("http://192.168.1.50:32400/web"))
+        assertEquals("http://localhost:32400/web", UrlHelper.upgradePublicHttpToHttps("http://localhost:32400/web"))
     }
 }

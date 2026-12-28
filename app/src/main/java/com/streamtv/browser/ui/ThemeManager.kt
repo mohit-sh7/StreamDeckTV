@@ -61,6 +61,7 @@ class ThemeManager(context: Context) {
     }
 
     enum class WallpaperPreset(val id: String, val label: String) {
+        DESIGN_DEFAULT("design_default", "Design default"),
         BING_DAILY("bing_daily", "Bing Daily Wallpaper"),
         AURORA_GRADIENT("aurora", "Gradient: Aurora Night"),
         SUNSET_GRADIENT("sunset", "Gradient: Crimson Sunset"),
@@ -99,10 +100,20 @@ class ThemeManager(context: Context) {
 
     var currentWallpaper: WallpaperPreset
         get() {
-            val id = prefs.getString(KEY_WALLPAPER, WallpaperPreset.AURORA_GRADIENT.id)
-            return WallpaperPreset.values().firstOrNull { it.id == id } ?: WallpaperPreset.AURORA_GRADIENT
+            if (!prefs.getBoolean(KEY_WALLPAPER_USER_PICKED, false)) {
+                val existing = prefs.getString(KEY_WALLPAPER, null)
+                if (existing == null || existing == WallpaperPreset.AURORA_GRADIENT.id) {
+                    prefs.edit().putString(KEY_WALLPAPER, WallpaperPreset.DESIGN_DEFAULT.id).apply()
+                    return WallpaperPreset.DESIGN_DEFAULT
+                }
+            }
+            val id = prefs.getString(KEY_WALLPAPER, WallpaperPreset.DESIGN_DEFAULT.id)
+            return WallpaperPreset.values().firstOrNull { it.id == id } ?: WallpaperPreset.DESIGN_DEFAULT
         }
-        set(value) = prefs.edit().putString(KEY_WALLPAPER, value.id).apply()
+        set(value) = prefs.edit()
+            .putString(KEY_WALLPAPER, value.id)
+            .putBoolean(KEY_WALLPAPER_USER_PICKED, true)
+            .apply()
 
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
@@ -226,7 +237,9 @@ class ThemeManager(context: Context) {
 
     fun createGradientDrawable(preset: WallpaperPreset): GradientDrawable {
         val colors = when (preset) {
-            WallpaperPreset.AURORA_GRADIENT, WallpaperPreset.BING_DAILY -> intArrayOf(
+            WallpaperPreset.DESIGN_DEFAULT,
+            WallpaperPreset.AURORA_GRADIENT,
+            WallpaperPreset.BING_DAILY -> intArrayOf(
                 Color.parseColor("#03060F"),
                 Color.parseColor("#0D2B2E"),
                 Color.parseColor("#0B3A78")
@@ -304,6 +317,7 @@ class ThemeManager(context: Context) {
         private const val PREFS_NAME = "streamdecktv_theme"
         private const val KEY_THEME = "ui_theme"
         private const val KEY_WALLPAPER = "wallpaper_preset"
+        private const val KEY_WALLPAPER_USER_PICKED = "wallpaper_user_picked"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_BING_CACHE_DATE = "bing_cache_date"

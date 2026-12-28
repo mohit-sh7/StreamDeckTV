@@ -81,4 +81,9 @@ object UrlHelper {
             false
         }
     }
+
+    fun upgradePublicHttpToHttps(url: String): String {
+        if (!url.startsWith("http://", ignoreCase = true)) return url
+        return if (isPrivateLanUrl(url)) url else "https://" + url.substring(7)
+    }
 }

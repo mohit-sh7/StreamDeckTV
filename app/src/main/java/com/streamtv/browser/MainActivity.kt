@@ -779,7 +779,10 @@ class MainActivity : AppCompatActivity() {
 
         val reqGen = ++wallpaperRequestGen
         val preset = themeManager.currentWallpaper
-        if (preset == ThemeManager.WallpaperPreset.BING_DAILY) {
+        if (preset == ThemeManager.WallpaperPreset.DESIGN_DEFAULT) {
+            binding.ivHomeWallpaper.visibility = View.GONE
+            binding.homeScrim.visibility = View.GONE
+        } else if (preset == ThemeManager.WallpaperPreset.BING_DAILY) {
             binding.ivHomeWallpaper.visibility = View.VISIBLE
             binding.homeScrim.visibility = View.VISIBLE
             if (theme.isLight) {
@@ -890,6 +893,7 @@ class MainActivity : AppCompatActivity() {
             if (app != null) {
                 val wv = appPopupWebView ?: appWebViews[app.url]
                 if (wv != null) {
+                    resumeWebView(wv)
                     wv.reload()
                 } else {
                     openInstalledApp(app)
@@ -897,6 +901,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 val tab = activeTab()
                 val wv = ensureWebView(tab)
+                resumeWebView(wv)
                 if (wv.parent == null) {
                     binding.webViewContainer.removeAllViews()
                     binding.webViewContainer.addView(wv)
@@ -1188,6 +1193,13 @@ class MainActivity : AppCompatActivity() {
 
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val nextUrl = request?.url?.toString() ?: return false
+                        if (request.isForMainFrame && nextUrl.startsWith("http://", ignoreCase = true) &&
+                            !UrlHelper.isPrivateLanUrl(nextUrl)
+                        ) {
+                            val upgraded = UrlHelper.upgradePublicHttpToHttps(nextUrl)
+                            view?.loadUrl(upgraded)
+                            return true
+                        }
                         if (view != null) {
                             val nextProfile = SiteProfileManager.resolveProfile(nextUrl)
                             if (view.settings.userAgentString != nextProfile.userAgent) {
@@ -1304,7 +1316,10 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     0 -> {
                         if (activeInstalledApp?.url == app.url) {
-                            appWebViews[app.url]?.reload()
+                            appWebViews[app.url]?.let {
+                                resumeWebView(it)
+                                it.reload()
+                            }
                         } else {
                             openInstalledApp(app)
                         }
@@ -1561,11 +1576,12 @@ class MainActivity : AppCompatActivity() {
     private fun loadUrlInActiveTab(url: String) {
         hideWebErrorScreen()
         stopDotClock()
-        val safeUrl = if (BrowserUrlPolicy.isSafeWebUrl(url)) {
+        val candidateUrl = if (BrowserUrlPolicy.isSafeWebUrl(url) || UrlHelper.isPrivateLanUrl(url)) {
             url
         } else {
             UrlHelper.normalizeInputToUrl(url, themeManager.currentSearchEngine.searchUrlPrefix)
         }
+        val safeUrl = UrlHelper.upgradePublicHttpToHttps(candidateUrl)
         val profile = SiteProfileManager.resolveProfile(safeUrl)
         val targetUrl = profile.redirectUrl ?: safeUrl
 
@@ -1575,6 +1591,7 @@ class MainActivity : AppCompatActivity() {
         tab.detectedStreamUrl = null
         refreshNativeStreamButton()
         val wv = ensureWebView(tab)
+        resumeWebView(wv)
 
         if (wv.settings.userAgentString != profile.userAgent) {
             wv.settings.userAgentString = profile.userAgent
@@ -1606,6 +1623,13 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val nextUrl = request?.url?.toString() ?: return false
+                if (request.isForMainFrame && nextUrl.startsWith("http://", ignoreCase = true) &&
+                    !UrlHelper.isPrivateLanUrl(nextUrl)
+                ) {
+                    val upgraded = UrlHelper.upgradePublicHttpToHttps(nextUrl)
+                    view?.loadUrl(upgraded)
+                    return true
+                }
                 if (request.isForMainFrame && (nextUrl.startsWith("http://") || nextUrl.startsWith("https://"))) {
                     val profile = SiteProfileManager.resolveProfile(nextUrl)
                     if (view != null && view.settings.userAgentString != profile.userAgent) {
@@ -1995,6 +2019,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun handlePhoneRemoteKey(keyName: String) {
         val code = RemoteKeyMapper.keyCode(keyName) ?: return
+        if (binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
+            binding.designPickerOverlay.visibility != View.VISIBLE &&
+            binding.onboardingOverlay.visibility != View.VISIBLE &&
+            binding.webErrorOverlay.visibility != View.VISIBLE &&
+            binding.floatingToolbarWrap.visibility != View.VISIBLE &&
+            binding.cursorLayout.nudgeFromRemote(code)
+        ) {
+            return
+        }
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
