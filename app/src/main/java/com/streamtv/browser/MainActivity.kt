@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
 
     private var customVideoView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var activeCustomViewChromeClient: WebChromeClient? = null
     private var phoneRemoteServer: PhoneRemoteServer? = null
 
     private val voiceSearchLauncher = registerForActivityResult(
@@ -920,6 +921,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openInstalledApp(app: InstalledApp) {
+        pauseActiveWebMedia()
         activeInstalledApp = app
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         binding.floatingToolbarWrap.visibility = View.GONE
@@ -967,24 +969,12 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-                webChromeClient = object : WebChromeClient() {
-                    override fun getDefaultVideoPoster(): Bitmap =
-                        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-
-                    override fun onPermissionRequest(request: PermissionRequest?) {
-                        if (request == null) return
-                        val drmGranted = request.resources.filter {
-                            it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
-                        }.toTypedArray()
-                        runOnUiThread {
-                            if (drmGranted.isNotEmpty()) request.grant(drmGranted) else request.deny()
-                        }
-                    }
-                }
+                webChromeClient = createTvWebChromeClient(tab = null)
                 loadUrl(targetUrl)
             }
         }
 
+        resumeWebView(wv)
         applyInputMode(SiteProfileManager.resolveProfile(app.url).inputMode)
         binding.webViewContainer.removeAllViews()
         binding.webViewContainer.addView(wv)
@@ -993,7 +983,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun exitAppModeIfActive() {
-        if (activeInstalledApp == null) return
+        val app = activeInstalledApp ?: return
+        pauseWebView(appWebViews[app.url])
         activeInstalledApp = null
         binding.webViewContainer.removeAllViews()
         binding.homeContainer.visibility = View.VISIBLE
@@ -1056,21 +1047,40 @@ class MainActivity : AppCompatActivity() {
               errMsg.style.cssText = 'font-size:16px;font-weight:600';
 
               var retryBtn = document.createElement('button');
+              retryBtn.type = 'button';
+              retryBtn.tabIndex = 0;
               retryBtn.textContent = 'Retry';
-              retryBtn.style.cssText = 'padding:8px 22px;border-radius:18px;border:0;background:#F5F5F7;color:#000;font-size:14px;font-weight:600;cursor:pointer';
-              retryBtn.addEventListener('click', function(){
+              retryBtn.style.cssText = 'padding:10px 24px;border-radius:18px;border:2px solid transparent;background:#F5F5F7;color:#000;font-size:14px;font-weight:600;cursor:pointer;outline:none';
+              retryBtn.addEventListener('focus', function(){
+                retryBtn.style.borderColor = '#64D2FF';
+                retryBtn.style.boxShadow = '0 0 0 3px rgba(100,210,255,0.45)';
+              });
+              retryBtn.addEventListener('blur', function(){
+                retryBtn.style.borderColor = 'transparent';
+                retryBtn.style.boxShadow = 'none';
+              });
+              function triggerRetry() {
                 errBox.style.display = 'none';
                 spinner.style.display = 'block';
                 wrap.style.display = 'flex';
                 wrap.style.pointerEvents = 'none';
                 var v = document.querySelector('video');
                 if (v) {
+                  v.dataset.sdtvPlayRequested = '1';
                   try {
                     var s = v.currentSrc || v.src || '';
                     if (s && s.indexOf('blob:') !== 0) { v.load(); }
                     v.play();
                   } catch(e) {}
                 } else { location.reload(); }
+              }
+              retryBtn.addEventListener('click', triggerRetry);
+              retryBtn.addEventListener('keydown', function(e){
+                if (e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 23) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  triggerRetry();
+                }
               });
 
               errBox.appendChild(errMsg);
@@ -1100,14 +1110,35 @@ class MainActivity : AppCompatActivity() {
                 errBox.style.display = 'none';
               }
 
-              ['loadstart','waiting','seeking'].forEach(function(ev){
+              document.addEventListener('play', function(e){
+                if (e.target && e.target.tagName === 'VIDEO') {
+                  e.target.dataset.sdtvPlayRequested = '1';
+                  if (e.target.readyState < 3) showSpinner();
+                }
+              }, true);
+              document.addEventListener('loadstart', function(e){
+                var v = e.target;
+                if (v && v.tagName === 'VIDEO' && (!v.paused || v.autoplay || v.dataset.sdtvPlayRequested === '1')) {
+                  showSpinner();
+                }
+              }, true);
+              ['waiting','seeking'].forEach(function(ev){
                 document.addEventListener(ev, function(e){
-                  if (e.target && e.target.tagName === 'VIDEO') showSpinner();
+                  var v = e.target;
+                  if (v && v.tagName === 'VIDEO' && (!v.paused || v.dataset.sdtvPlayRequested === '1')) {
+                    showSpinner();
+                  }
                 }, true);
               });
               ['playing','canplay','seeked','pause','ended','error','emptied'].forEach(function(ev){
                 document.addEventListener(ev, function(e){
-                  if (e.target && e.target.tagName === 'VIDEO') hideSpinner();
+                  var v = e.target;
+                  if (v && v.tagName === 'VIDEO') {
+                    if (ev === 'pause' || ev === 'ended' || ev === 'error' || ev === 'emptied') {
+                      v.dataset.sdtvPlayRequested = '';
+                    }
+                    hideSpinner();
+                  }
                 }, true);
               });
             })();
@@ -1126,13 +1157,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun pauseWebView(wv: WebView?) {
+        if (wv == null) return
+        wv.evaluateJavascript(
+            "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})",
+            null
+        )
+        wv.onPause()
+    }
+
+    private fun resumeWebView(wv: WebView?) {
+        wv?.onResume()
+    }
+
+    private fun pauseActiveWebMedia() {
+        val appWv = activeInstalledApp?.let { appWebViews[it.url] }
+        if (appWv != null) {
+            pauseWebView(appWv)
+            return
+        }
+        val tab = tabs.getOrNull(activeTabIndex)
+        if (tab != null && !tab.isHome) {
+            pauseWebView(tab.webView)
+        }
+    }
+
     private fun switchToTab(index: Int) {
         if (index !in tabs.indices) return
+        if (index != activeTabIndex) {
+            tabs.getOrNull(activeTabIndex)?.let { prev ->
+                if (!prev.isHome) pauseWebView(prev.webView)
+            }
+        }
         activeTabIndex = index
         val tab = activeTab()
 
         binding.webViewContainer.removeAllViews()
         if (tab.isHome) {
+            pauseWebView(tab.webView)
             binding.homeContainer.visibility = View.VISIBLE
             binding.etUrl.setText("")
             binding.progressBar.visibility = View.GONE
@@ -1141,6 +1203,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             binding.homeContainer.visibility = View.GONE
             val wv = ensureWebView(tab)
+            resumeWebView(wv)
             binding.webViewContainer.addView(wv)
             binding.etUrl.setText(tab.url)
             applyInputMode(SiteProfileManager.resolveProfile(tab.url).inputMode)
@@ -1154,6 +1217,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHomeInActiveTab() {
         val tab = activeTab()
+        pauseWebView(tab.webView)
         tab.isHome = true
         tab.title = "Home"
         binding.homeContainer.visibility = View.VISIBLE
@@ -1292,12 +1356,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        webView.webChromeClient = object : WebChromeClient() {
+        webView.webChromeClient = createTvWebChromeClient(tab)
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            enqueueDownload(url, userAgent, contentDisposition, mimeType)
+        }
+
+        tab.webView = webView
+        return webView
+    }
+
+    private fun createTvWebChromeClient(tab: BrowserTab?): WebChromeClient {
+        return object : WebChromeClient() {
             override fun getDefaultVideoPoster(): Bitmap {
                 return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                if (tab == activeTab()) {
+                if (tab != null && tab == activeTab()) {
                     if (newProgress in 1..99) {
                         binding.progressBar.visibility = View.VISIBLE
                         binding.progressBar.progress = newProgress
@@ -1322,7 +1398,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (!title.isNullOrBlank()) tab.title = title
+                if (tab != null && !title.isNullOrBlank()) tab.title = title
             }
 
             override fun onCreateWindow(
@@ -1331,7 +1407,6 @@ class MainActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                // Block unsolicited popups when AdBlocker is enabled
                 if (adBlocker.isEnabled && !isUserGesture) {
                     adBlocker.recordBlocked()
                     refreshAdBlockBadge()
@@ -1355,6 +1430,7 @@ class MainActivity : AppCompatActivity() {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 customVideoView = view
                 customViewCallback = callback
+                activeCustomViewChromeClient = this
                 binding.fullscreenVideoContainer.addView(view)
                 binding.fullscreenVideoContainer.visibility = View.VISIBLE
             }
@@ -1365,16 +1441,10 @@ class MainActivity : AppCompatActivity() {
                 customVideoView = null
                 customViewCallback?.onCustomViewHidden()
                 customViewCallback = null
+                activeCustomViewChromeClient = null
                 binding.fullscreenVideoContainer.visibility = View.GONE
             }
         }
-
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            enqueueDownload(url, userAgent, contentDisposition, mimeType)
-        }
-
-        tab.webView = webView
-        return webView
     }
 
     private fun normalizeInputToUrl(input: String): String {
@@ -1902,7 +1972,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (customVideoView != null) {
-            activeTab().webView?.webChromeClient?.onHideCustomView()
+            activeCustomViewChromeClient?.onHideCustomView()
             return
         }
         val app = activeInstalledApp
@@ -1930,6 +2000,24 @@ class MainActivity : AppCompatActivity() {
             return
         }
         super.onBackPressed()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        pauseActiveWebMedia()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val appWv = activeInstalledApp?.let { appWebViews[it.url] }
+        if (appWv != null) {
+            resumeWebView(appWv)
+        } else {
+            val tab = tabs.getOrNull(activeTabIndex)
+            if (tab != null && !tab.isHome) {
+                resumeWebView(tab.webView)
+            }
+        }
     }
 
     override fun onDestroy() {

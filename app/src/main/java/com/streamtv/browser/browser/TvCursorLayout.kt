@@ -113,7 +113,7 @@ class TvCursorLayout @JvmOverloads constructor(
                         lastMoveTime = SystemClock.uptimeMillis()
                         speedMultiplier = 1f
                         handler.removeCallbacks(moveRunnable)
-                        handler.post(moveRunnable)
+                        moveRunnable.run()
                     }
                 } else if (event.action == KeyEvent.ACTION_UP) {
                     activeDirections.remove(keyCode)
