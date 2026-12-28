@@ -94,7 +94,11 @@ object SiteProfileManager {
             else -> SiteProfile(
                 name = "Desktop Web",
                 userAgent = DESKTOP_USER_AGENT,
-                inputMode = InputMode.CURSOR
+                inputMode = InputMode.SPATIAL_DPAD,
+                extraCss = """
+                    html, body { max-width: 100vw !important; overflow-x: hidden !important; }
+                    img, video, iframe { max-width: 100% !important; }
+                """.trimIndent()
             )
         }
     }
@@ -143,6 +147,37 @@ object SiteProfileManager {
         }
     }
 
+    /**
+     * Gets the viewport-relative center coordinates (in CSS px) of the currently focused
+     * spatial element so the host can dispatch a real Android MotionEvent tap.
+     */
+    fun dispatchSpatialTap(webView: WebView, onTap: (cssX: Float, cssY: Float, viewportW: Float, viewportH: Float) -> Unit, onFallbackClick: () -> Unit) {
+        webView.evaluateJavascript(
+            "(function(){return window.__streamTvGetTapPoint?window.__streamTvGetTapPoint():'';})();"
+        ) { raw ->
+            val cleaned = raw?.trim()?.removeSurrounding("\"") ?: ""
+            val parts = cleaned.split(",")
+            if (parts.size == 4) {
+                val x = parts[0].toFloatOrNull()
+                val y = parts[1].toFloatOrNull()
+                val vw = parts[2].toFloatOrNull()
+                val vh = parts[3].toFloatOrNull()
+                if (x != null && y != null && vw != null && vh != null && vw > 0f && vh > 0f) {
+                    onTap(x, y, vw, vh)
+                    return@evaluateJavascript
+                }
+            }
+            onFallbackClick()
+        }
+    }
+
+    fun triggerSpatialClickFallback(webView: WebView) {
+        webView.evaluateJavascript(
+            "if(window.__streamTvMove){window.__streamTvMove('ENTER');}",
+            null
+        )
+    }
+
     fun dispatchMediaSeek(webView: WebView, secondsDelta: Int) {
         webView.evaluateJavascript(
             "(function(){var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime+$secondsDelta);}})();",
@@ -164,7 +199,35 @@ object SiteProfileManager {
 
         var currentEl = null;
 
-        var focusableSelector = 'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [data-testid*="card"], [data-testid*="season"], [data-testid*="episode"], [data-testid*="button"], [tabindex]:not([tabindex="-1"]), input, select, video';
+        var focusableSelector = 'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [data-testid*="card"], [data-testid*="season"], [data-testid*="episode"], [data-testid*="button"], [onclick], [tabindex]:not([tabindex="-1"]), input, select, textarea, video';
+
+        function collectDeep(root, out, seen) {
+            if (!root || !root.querySelectorAll) return;
+            var matched = root.querySelectorAll(focusableSelector);
+            for (var i = 0; i < matched.length; i++) {
+                var el = matched[i];
+                if (!seen.has(el)) { seen.add(el); out.push(el); }
+            }
+            var all = root.querySelectorAll('*');
+            for (var j = 0; j < all.length; j++) {
+                var node = all[j];
+                if (node.shadowRoot) {
+                    collectDeep(node.shadowRoot, out, seen);
+                }
+                if (!seen.has(node) && node.children.length <= 6) {
+                    var r = node.getBoundingClientRect();
+                    if (r.width >= 20 && r.height >= 20 && r.width <= window.innerWidth * 0.9 && r.height <= window.innerHeight * 0.65) {
+                        var cs = window.getComputedStyle(node);
+                        if (cs.cursor === 'pointer' && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0' && cs.pointerEvents !== 'none') {
+                            if (!node.querySelector || !node.querySelector('a[href], button, [role="button"], [role="link"]')) {
+                                seen.add(node);
+                                out.push(node);
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         function isVisibleBox(el) {
             if (!el) return false;
@@ -180,7 +243,7 @@ object SiteProfileManager {
                 var d = dialogs[i];
                 if (!isVisibleBox(d)) continue;
                 var r = d.getBoundingClientRect();
-                if (r.width > 180 && r.height > 180 && d.querySelector(focusableSelector)) {
+                if (r.width > 180 && r.height > 180 && (d.querySelector(focusableSelector) || d.shadowRoot)) {
                     return { root: d, isModal: true };
                 }
             }
@@ -218,10 +281,12 @@ object SiteProfileManager {
 
         function getFocusables() {
             var scope = getActiveScope();
-            var list = Array.prototype.slice.call(scope.root.querySelectorAll(focusableSelector));
+            var list = [];
+            var seen = new Set();
+            collectDeep(scope.root, list, seen);
             return list.filter(function(el) {
                 if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
-                if (el.closest('[aria-hidden="true"]')) return false;
+                if (el.closest && el.closest('[aria-hidden="true"]')) return false;
                 var r = el.getBoundingClientRect();
                 if (r.width < 16 || r.height < 16) return false;
                 var cs = window.getComputedStyle(el);
@@ -261,6 +326,37 @@ object SiteProfileManager {
                 setFocus(items[0]);
             }
         }
+
+        var moTimer = null;
+        try {
+            var mo = new MutationObserver(function() {
+                if (moTimer) clearTimeout(moTimer);
+                moTimer = setTimeout(syncFocusToActiveScreen, 260);
+            });
+            mo.observe(document.documentElement, { childList: true, subtree: true });
+        } catch(e) {}
+
+        window.__streamTvGetTapPoint = function() {
+            if (!currentEl || !document.contains(currentEl)) return '';
+            var target = currentEl;
+            if (target.tagName === 'DIV') {
+                var inner = target.querySelector('a[href], button, [role="button"]');
+                if (inner) target = inner;
+            }
+            var r = target.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) return '';
+            var x = r.left + r.width / 2;
+            var y = r.top + r.height / 2;
+            if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) {
+                target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+                r = target.getBoundingClientRect();
+                x = r.left + r.width / 2;
+                y = r.top + r.height / 2;
+            }
+            setTimeout(syncFocusToActiveScreen, 250);
+            setTimeout(syncFocusToActiveScreen, 700);
+            return x.toFixed(1) + ',' + y.toFixed(1) + ',' + window.innerWidth + ',' + window.innerHeight;
+        };
 
         setTimeout(function() {
             if (!currentEl) {

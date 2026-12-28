@@ -96,7 +96,13 @@ class ThemeManager(context: Context) {
             val id = prefs.getString(KEY_THEME, UiTheme.SOFT_DARK.id)
             return UiTheme.values().firstOrNull { it.id == id } ?: UiTheme.SOFT_DARK
         }
-        set(value) = prefs.edit().putString(KEY_THEME, value.id).apply()
+        set(value) {
+            prefs.edit()
+                .putString(KEY_THEME, value.id)
+                .putString(KEY_WALLPAPER, WallpaperPreset.DESIGN_DEFAULT.id)
+                .putBoolean(KEY_WALLPAPER_USER_PICKED, false)
+                .apply()
+        }
 
     var currentWallpaper: WallpaperPreset
         get() {
@@ -136,6 +142,25 @@ class ThemeManager(context: Context) {
         theme.isMonospace -> Typeface.MONOSPACE
         theme.isSerif -> Typeface.SERIF
         else -> Typeface.SANS_SERIF
+    }
+
+    fun activeTextColor(theme: UiTheme): Int = when {
+        theme == UiTheme.LIVE_TILES ||
+            theme == ThemeManager.UiTheme.SWISS ||
+            theme == ThemeManager.UiTheme.PAPER ||
+            theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
+        theme == UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
+        else -> Color.BLACK
+    }
+
+    fun isLightColor(hex: String): Boolean {
+        return try {
+            val c = Color.parseColor(hex)
+            val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
+            lum > 0.6
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun createSurfaceDrawable(theme: UiTheme, density: Float, focused: Boolean = false): GradientDrawable {

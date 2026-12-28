@@ -2,8 +2,15 @@ package com.streamtv.browser.browser
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.util.Log
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
+import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicInteger
@@ -67,17 +74,75 @@ class AdBlocker(context: Context) {
     fun shouldBlock(url: String?): Boolean {
         if (!isEnabled || url.isNullOrBlank()) return false
         val lowerUrl = url.lowercase()
+        val isHotstarRelated = lowerUrl.contains("hotstar") || lowerUrl.contains("hses") ||
+            lowerUrl.contains("bifrost") || lowerUrl.contains("ima3") || lowerUrl.contains("imasdk")
         if (AdBlockRules.isYouTubeAdRequest(lowerUrl) || AdBlockRules.isHotstarAdRequest(lowerUrl)) {
+            if (isHotstarRelated) Log.d(TAG_HOTSTAR, "BLOCKED(rule): $url")
             return true
         }
         val host = Uri.parse(lowerUrl).host ?: return false
         if (AdBlockRules.isHostBlocked(host, DEFAULT_BLOCKED_HOSTS) ||
             AdBlockRules.isHostBlocked(host, customDomains)
         ) {
+            if (isHotstarRelated) Log.d(TAG_HOTSTAR, "BLOCKED(host): $url")
             return true
         }
-        return DEFAULT_URL_PATTERNS.any { lowerUrl.contains(it) } ||
+        val patternHit = DEFAULT_URL_PATTERNS.any { lowerUrl.contains(it) } ||
             urlSubstrings.any { lowerUrl.contains(it) }
+        if (patternHit && isHotstarRelated) Log.d(TAG_HOTSTAR, "BLOCKED(pattern): $url")
+        if (!patternHit && isHotstarRelated &&
+            (lowerUrl.contains(".m3u8") || lowerUrl.contains(".mpd") ||
+                lowerUrl.contains("ad") || lowerUrl.contains("beacon") || lowerUrl.contains("vast"))
+        ) {
+            Log.d(TAG_HOTSTAR, "ALLOWED: $url")
+        }
+        return patternHit
+    }
+
+    /**
+     * Installs document-start adblock scriptlets via WebViewCompat when supported so they run
+     * before any site JS initializes its player, fetch wrapper, or IMA loader.
+     */
+    fun attachDocumentStartScripts(webView: WebView) {
+        if (!isEnabled) return
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(
+                    webView,
+                    YOUTUBE_ADBLOCK_SCRIPTLET,
+                    setOf("https://*.youtube.com", "https://youtube.com")
+                )
+                WebViewCompat.addDocumentStartJavaScript(
+                    webView,
+                    HOTSTAR_ADBLOCK_SCRIPTLET,
+                    setOf("https://*.hotstar.com", "https://hotstar.com")
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG_HOTSTAR, "addDocumentStartJavaScript unavailable: ${e.message}")
+        }
+    }
+
+    /**
+     * Intercepts network requests originated by Service Workers (e.g. Hotstar/YouTube SW caches).
+     */
+    fun installServiceWorkerFilter(onBlocked: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        try {
+            ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest?): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()
+                    if (shouldBlock(reqUrl)) {
+                        recordBlocked()
+                        onBlocked()
+                        return emptyResponse()
+                    }
+                    return null
+                }
+            })
+        } catch (e: Exception) {
+            Log.w(TAG_HOTSTAR, "ServiceWorkerClient setup failed: ${e.message}")
+        }
     }
 
     /**
@@ -119,6 +184,7 @@ class AdBlocker(context: Context) {
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
     companion object {
+        private const val TAG_HOTSTAR = "HotstarAdDebug"
         private const val PREFS_NAME = "streamtv_adblocker"
         private const val KEY_ENABLED = "adblock_enabled"
         private const val KEY_CUSTOM_DOMAINS = "custom_blocked_domains"
@@ -185,6 +251,8 @@ class AdBlocker(context: Context) {
                 try {
                   delete obj.ads;
                   delete obj.adBreaks;
+                  delete obj.ad_breaks;
+                  delete obj.adMetadata;
                   delete obj.vastUrl;
                   delete obj.adServerUrl;
                   delete obj.ssai;
@@ -194,6 +262,32 @@ class AdBlocker(context: Context) {
               var origParse = JSON.parse;
               JSON.parse = function() {
                 return pruneHotstarAds(origParse.apply(this, arguments));
+              };
+
+              // 3. Intercept fetch & XHR for Hotstar ad / telemetry / VAST requests
+              var adPathRe = /\/(vast|vmap|ssai|adbreak|ad-beacon|ads\/v1)\b|imasdk\.googleapis\.com|ima3\.js|bifrost\.hotstar\.com/i;
+              var origFetch = window.fetch;
+              if (origFetch) {
+                window.fetch = function() {
+                  var reqUrl = (arguments[0] && arguments[0].url) ? arguments[0].url : String(arguments[0] || '');
+                  if (adPathRe.test(reqUrl)) {
+                    return Promise.resolve(new Response('', { status: 204 }));
+                  }
+                  return origFetch.apply(this, arguments);
+                };
+              }
+              var origOpen = XMLHttpRequest.prototype.open;
+              XMLHttpRequest.prototype.open = function(method, url) {
+                this.__sdtvBlocked = adPathRe.test(String(url || ''));
+                return origOpen.apply(this, arguments);
+              };
+              var origSend = XMLHttpRequest.prototype.send;
+              XMLHttpRequest.prototype.send = function() {
+                if (this.__sdtvBlocked) {
+                  try { this.abort(); } catch(e) {}
+                  return;
+                }
+                return origSend.apply(this, arguments);
               };
             })();
         """.trimIndent()

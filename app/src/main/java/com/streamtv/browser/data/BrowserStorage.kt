@@ -225,6 +225,21 @@ class BrowserStorage(context: Context) {
         return Pair(list, activeIdx)
     }
 
+    fun getSiteZoom(host: String?): Int {
+        val key = host?.trim()?.lowercase() ?: return 100
+        if (key.isEmpty()) return 100
+        return prefs.getInt("$KEY_ZOOM_PREFIX$key", 100).coerceIn(50, 200)
+    }
+
+    fun setSiteZoom(host: String?, zoomPercent: Int): Int {
+        val clamped = zoomPercent.coerceIn(50, 200)
+        val key = host?.trim()?.lowercase() ?: return clamped
+        if (key.isNotEmpty()) {
+            prefs.edit().putInt("$KEY_ZOOM_PREFIX$key", clamped).apply()
+        }
+        return clamped
+    }
+
     private fun defaultBookmarks(): MutableList<Bookmark> = mutableListOf(
         Bookmark("yt", "YouTube TV", "https://www.youtube.com/tv", "#FF3B30"),
         Bookmark("hotstar", "Hotstar", "https://www.hotstar.com", "#1F80E0"),
@@ -241,6 +256,7 @@ class BrowserStorage(context: Context) {
         private const val KEY_INSTALLED_APPS = "installed_apps_json"
         private const val KEY_SAVED_TABS = "saved_tabs_json"
         private const val KEY_ACTIVE_TAB_INDEX = "saved_active_tab_index"
+        private const val KEY_ZOOM_PREFIX = "site_zoom_"
         private const val MAX_HISTORY = 100
         private val ACCENT_PALETTE = listOf("#00D4FF", "#FF3B30", "#9146FF", "#E5A00D", "#34C759", "#FF9500")
     }

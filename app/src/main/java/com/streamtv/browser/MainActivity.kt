@@ -46,6 +46,7 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.streamtv.browser.browser.AdBlocker
+import com.streamtv.browser.browser.BackHistoryHelper
 import com.streamtv.browser.browser.BrowserUrlPolicy
 import com.streamtv.browser.browser.SiteProfileManager
 import com.streamtv.browser.browser.TvWebViewFactory
@@ -161,6 +162,7 @@ class MainActivity : AppCompatActivity() {
 
         storage = BrowserStorage(this)
         adBlocker = AdBlocker(this)
+        adBlocker.installServiceWorkerFilter { runOnUiThread { refreshAdBlockBadge() } }
         extensionManager = ExtensionManager(this)
         themeManager = ThemeManager(this)
 
@@ -236,24 +238,77 @@ class MainActivity : AppCompatActivity() {
         TvChannelHelper.syncChannelPrograms(this, storage.getBookmarks(), storage.getInstalledApps())
     }
 
+    private fun currentVisibleWebView(): WebView? {
+        return appPopupWebView
+            ?: activeInstalledApp?.let { appWebViews[it.url] }
+            ?: tabs.getOrNull(activeTabIndex)?.takeIf { !it.isHome }?.webView
+    }
+
+    private fun currentVisibleUrl(): String {
+        return currentVisibleWebView()?.url
+            ?: activeInstalledApp?.url
+            ?: tabs.getOrNull(activeTabIndex)?.takeIf { !it.isHome }?.url
+            ?: ""
+    }
+
+    private fun applySiteZoom(wv: WebView?, url: String?) {
+        if (wv == null) return
+        val host = try {
+            if (url.isNullOrBlank()) null else Uri.parse(url).host?.lowercase()
+        } catch (_: Exception) {
+            null
+        }
+        wv.settings.textZoom = storage.getSiteZoom(host)
+    }
+
+    private fun adjustCurrentSiteZoom(mode: String) {
+        val wv = currentVisibleWebView() ?: return
+        val url = currentVisibleUrl()
+        val host = try {
+            if (url.isBlank()) null else Uri.parse(url).host?.lowercase()
+        } catch (_: Exception) {
+            null
+        }
+        val current = storage.getSiteZoom(host)
+        val next = when (mode) {
+            "reset" -> 100
+            "+10" -> current + 10
+            "-10" -> current - 10
+            else -> mode.toIntOrNull() ?: current
+        }
+        val saved = storage.setSiteZoom(host, next)
+        wv.settings.textZoom = saved
+        Toast.makeText(this, "Zoom: $saved%", Toast.LENGTH_SHORT).show()
+    }
+
     private fun setupToolbar() {
         binding.btnBack.setOnClickListener {
-            val wv = activeTab().webView
-            if (wv != null && wv.canGoBack()) {
-                wv.goBack()
+            val wv = currentVisibleWebView()
+            if (wv != null && goBackSkippingRedirectLoop(wv)) {
+                return@setOnClickListener
+            }
+            if (activeInstalledApp != null) {
+                confirmExitApp(activeInstalledApp!!)
             } else {
                 showHomeInActiveTab()
             }
         }
         binding.btnForward.setOnClickListener {
-            activeTab().webView?.takeIf { it.canGoForward() }?.goForward()
+            currentVisibleWebView()?.takeIf { it.canGoForward() }?.goForward()
         }
         binding.btnReload.setOnClickListener {
-            val tab = activeTab()
-            if (!tab.isHome) tab.webView?.reload()
+            val wv = currentVisibleWebView()
+            if (wv != null) {
+                resumeWebView(wv)
+                wv.reload()
+            }
         }
         binding.btnHome.setOnClickListener {
-            showHomeInActiveTab()
+            if (activeInstalledApp != null) {
+                confirmExitApp(activeInstalledApp!!)
+            } else {
+                showHomeInActiveTab()
+            }
         }
         binding.etUrl.setOnEditorActionListener { v, actionId, event ->
             val isGo = actionId == EditorInfo.IME_ACTION_GO ||
@@ -282,14 +337,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.btnBookmarkPage.setOnClickListener {
-            val tab = activeTab()
-            if (tab.isHome || tab.url.isBlank()) {
+            val url = currentVisibleUrl()
+            val title = currentVisibleWebView()?.title?.ifBlank { url }
+                ?: activeInstalledApp?.title
+                ?: activeTab().title
+            if (url.isBlank()) {
                 Toast.makeText(this, "Open a webpage first to bookmark it", Toast.LENGTH_SHORT).show()
             } else {
-                val updated = storage.addBookmark(tab.title, tab.url)
+                val updated = storage.addBookmark(title, url)
                 circleSiteAdapter.update(updated)
                 syncTvChannel()
-                Toast.makeText(this, "Bookmarked: ${tab.title}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Bookmarked: $title", Toast.LENGTH_SHORT).show()
             }
         }
         binding.btnInstallApp.setOnClickListener {
@@ -776,6 +834,9 @@ class MainActivity : AppCompatActivity() {
             setStroke((1f * density).toInt(), Color.parseColor(theme.accentHex))
         }
         binding.topToolbar.background = toolbarBg
+        binding.etUrl.setTextColor(Color.parseColor("#F5F5F7"))
+        binding.etUrl.setHintTextColor(Color.parseColor("#B9BDC7"))
+        binding.etUrl.typeface = typeface
 
         val reqGen = ++wallpaperRequestGen
         val preset = themeManager.currentWallpaper
@@ -1180,6 +1241,8 @@ class MainActivity : AppCompatActivity() {
             val targetUrl = profile.redirectUrl ?: app.url
             TvWebViewFactory.create(this).apply {
                 settings.userAgentString = profile.userAgent
+                adBlocker.attachDocumentStartScripts(this)
+                applySiteZoom(this, targetUrl)
                 webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val reqUrl = request?.url?.toString()
@@ -1597,6 +1660,7 @@ class MainActivity : AppCompatActivity() {
             wv.settings.userAgentString = profile.userAgent
         }
         applyInputMode(profile.inputMode)
+        applySiteZoom(wv, targetUrl)
 
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         binding.floatingToolbarWrap.visibility = View.GONE
@@ -1616,6 +1680,8 @@ class MainActivity : AppCompatActivity() {
     private fun ensureWebView(tab: BrowserTab): WebView {
         tab.webView?.let { return it }
         val webView = TvWebViewFactory.create(this, useDesktopUa = true)
+        adBlocker.attachDocumentStartScripts(webView)
+        applySiteZoom(webView, tab.url)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -1640,6 +1706,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (tab == activeTab()) {
                         applyInputMode(profile.inputMode)
+                        applySiteZoom(view, nextUrl)
                     }
                     if (profile.redirectUrl != null && profile.redirectUrl != nextUrl) {
                         view?.loadUrl(profile.redirectUrl)
@@ -1686,6 +1753,7 @@ class MainActivity : AppCompatActivity() {
                     if (tab == activeTab()) {
                         binding.etUrl.setText(url)
                         applyInputMode(profile.inputMode)
+                        applySiteZoom(view, url)
                         refreshNativeStreamButton()
                     }
                 }
@@ -1944,7 +2012,11 @@ class MainActivity : AppCompatActivity() {
                 },
                 onRemoteKeyReceived = { keyName ->
                     runOnUiThread { handlePhoneRemoteKey(keyName) }
-                }
+                },
+                onCommandReceived = { action, value ->
+                    runOnUiThread { handlePhoneRemoteCommand(action, value) }
+                },
+                stateProvider = { buildPhoneRemoteStateJson() }
             )
         }
         val remoteUrl = phoneRemoteServer?.start()
@@ -2019,6 +2091,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun handlePhoneRemoteKey(keyName: String) {
         val code = RemoteKeyMapper.keyCode(keyName) ?: return
+        if (code == KeyEvent.KEYCODE_BACK) {
+            handleBackPress()
+            return
+        }
         if (binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
             binding.designPickerOverlay.visibility != View.VISIBLE &&
             binding.onboardingOverlay.visibility != View.VISIBLE &&
@@ -2030,6 +2106,133 @@ class MainActivity : AppCompatActivity() {
         }
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    private fun handlePhoneRemoteCommand(action: String, value: String) {
+        when (action) {
+            "home" -> {
+                if (activeInstalledApp != null) exitAppModeIfActive() else showHomeInActiveTab()
+            }
+            "reload" -> {
+                currentVisibleWebView()?.let { resumeWebView(it); it.reload() }
+            }
+            "forward" -> {
+                currentVisibleWebView()?.takeIf { it.canGoForward() }?.goForward()
+            }
+            "new_tab" -> {
+                exitAppModeIfActive()
+                createNewTab(openHome = true)
+            }
+            "switch_tab" -> {
+                val idx = value.toIntOrNull() ?: return
+                exitAppModeIfActive()
+                switchToTab(idx)
+            }
+            "close_tab" -> {
+                val idx = value.toIntOrNull() ?: return
+                if (tabs.size > 1 && idx in tabs.indices) {
+                    tabs.removeAt(idx).webView?.destroy()
+                    switchToTab(activeTabIndex.coerceAtMost(tabs.lastIndex))
+                }
+            }
+            "clear_history" -> storage.clearHistory()
+            "theme" -> {
+                val picked = ThemeManager.UiTheme.values().firstOrNull { it.id == value } ?: return
+                themeManager.currentTheme = picked
+                applyThemeAndWallpaper()
+            }
+            "engine" -> {
+                val picked = ThemeManager.SearchEngine.values().firstOrNull { it.id == value } ?: return
+                selectSearchEngine(picked)
+            }
+            "toggle_adblock" -> {
+                adBlocker.isEnabled = !adBlocker.isEnabled
+                refreshAdBlockBadge()
+            }
+            "zoom" -> adjustCurrentSiteZoom(value)
+            "cycle_input" -> {
+                currentInputMode = when (currentInputMode) {
+                    SiteProfileManager.InputMode.CURSOR -> SiteProfileManager.InputMode.SPATIAL_DPAD
+                    SiteProfileManager.InputMode.SPATIAL_DPAD -> SiteProfileManager.InputMode.NATIVE_DPAD
+                    SiteProfileManager.InputMode.NATIVE_DPAD -> SiteProfileManager.InputMode.CURSOR
+                }
+                applyInputMode(currentInputMode)
+            }
+            "toggle_ext" -> {
+                if (value.isNotBlank()) extensionManager.toggleExtension(value)
+            }
+        }
+    }
+
+    private fun buildPhoneRemoteStateJson(): String {
+        val theme = themeManager.currentTheme
+        val url = currentVisibleUrl()
+        val host = try { if (url.isBlank()) null else Uri.parse(url).host?.lowercase() } catch (_: Exception) { null }
+        val root = org.json.JSONObject().apply {
+            put("title", currentVisibleWebView()?.title ?: activeInstalledApp?.title ?: activeTab().title)
+            put("url", url)
+            put("inputMode", currentInputMode.name)
+            put("adBlockEnabled", adBlocker.isEnabled)
+            put("blockedCount", adBlocker.blockedCount.get())
+            put("zoom", storage.getSiteZoom(host))
+            put("theme", org.json.JSONObject().apply {
+                put("id", theme.id)
+                put("bg", theme.bgHex)
+                put("surface", if (theme.surfaceHex.length == 9) "#2A" + theme.surfaceHex.substring(3) else theme.surfaceHex)
+                put("border", theme.borderHex)
+                put("accent", theme.accentHex)
+                put("text", theme.textPrimaryHex)
+                put("text2", theme.textSecondaryHex)
+                put("corner", theme.cornerDp.toInt())
+            })
+            put("tabs", org.json.JSONArray().apply {
+                tabs.forEachIndexed { idx, t ->
+                    put(org.json.JSONObject().apply {
+                        put("title", t.title.ifBlank { if (t.isHome) "Home" else "Tab ${idx + 1}" })
+                        put("url", t.url)
+                        put("active", idx == activeTabIndex && activeInstalledApp == null)
+                    })
+                }
+            })
+            put("history", org.json.JSONArray().apply {
+                storage.getHistory().take(15).forEach { h ->
+                    put(org.json.JSONObject().apply {
+                        put("title", h.title)
+                        put("url", h.url)
+                    })
+                }
+            })
+            put("themes", org.json.JSONArray().apply {
+                ThemeManager.UiTheme.values().forEach { x ->
+                    put(org.json.JSONObject().apply {
+                        put("id", x.id)
+                        put("label", x.label)
+                        put("accent", x.accentHex)
+                        put("active", x == theme)
+                    })
+                }
+            })
+            put("engines", org.json.JSONArray().apply {
+                ThemeManager.SearchEngine.values().forEach { e ->
+                    put(org.json.JSONObject().apply {
+                        put("id", e.id)
+                        put("label", e.label)
+                        put("active", e == themeManager.currentSearchEngine)
+                    })
+                }
+            })
+            put("extensions", org.json.JSONArray().apply {
+                extensionManager.getExtensions().forEach { ex ->
+                    put(org.json.JSONObject().apply {
+                        put("id", ex.id)
+                        put("name", ex.name)
+                        put("match", ex.matchPattern)
+                        put("enabled", ex.enabled)
+                    })
+                }
+            })
+        }
+        return root.toString()
     }
 
     private fun stylePanelOverlayHeader(title: String, actionLabel: String) {
@@ -2416,12 +2619,31 @@ class MainActivity : AppCompatActivity() {
                 }
                 SiteProfileManager.InputMode.SPATIAL_DPAD -> {
                     if (wv != null && event.action == KeyEvent.ACTION_DOWN) {
+                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
+                            SiteProfileManager.dispatchSpatialTap(
+                                wv,
+                                onTap = { cssX, cssY, vw, vh ->
+                                    val px = (cssX / vw) * wv.width.toFloat()
+                                    val py = (cssY / vh) * wv.height.toFloat()
+                                    val now = android.os.SystemClock.uptimeMillis()
+                                    val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, px, py, 0)
+                                    val up = android.view.MotionEvent.obtain(now, now + 45, android.view.MotionEvent.ACTION_UP, px, py, 0)
+                                    wv.dispatchTouchEvent(down)
+                                    wv.dispatchTouchEvent(up)
+                                    down.recycle()
+                                    up.recycle()
+                                },
+                                onFallbackClick = {
+                                    SiteProfileManager.triggerSpatialClickFallback(wv)
+                                }
+                            )
+                            return true
+                        }
                         val dir = when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP -> "UP"
                             KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
                             KeyEvent.KEYCODE_DPAD_LEFT -> "LEFT"
                             KeyEvent.KEYCODE_DPAD_RIGHT -> "RIGHT"
-                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> "ENTER"
                             else -> null
                         }
                         if (dir != null) {
@@ -2447,7 +2669,15 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 SiteProfileManager.InputMode.NATIVE_DPAD -> {
-                    // Pass D-pad events straight through to YouTube TV / Plex native handlers
+                    // Hold UP on YouTube TV / Plex to reveal the floating toolbar
+                    if (event.action == KeyEvent.ACTION_DOWN &&
+                        event.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+                        (event.isLongPress || event.repeatCount == 4) &&
+                        activeInstalledApp == null
+                    ) {
+                        showFloatingToolbar(focusSearch = false)
+                        return true
+                    }
                 }
             }
         }
@@ -2463,8 +2693,44 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun showExitConfirmDialog(title: String, message: String, onLeave: () -> Unit) {
+        val dialog = themedDialogBuilder()
+            .setTitle(title)
+            .setMessage(message)
+            .setNegativeButton("Stay", null)
+            .setPositiveButton("Leave") { _, _ -> onLeave() }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        }
+        dialog.show()
+    }
+
+    private fun confirmExitApp(app: InstalledApp) {
+        showExitConfirmDialog(
+            title = "Do you want to leave?",
+            message = "Exit ${app.title} and return to StreamDeckTV?",
+            onLeave = { exitAppModeIfActive() }
+        )
+    }
+
+    private fun goBackSkippingRedirectLoop(wv: WebView): Boolean {
+        val history = wv.copyBackForwardList()
+        if (history.currentIndex <= 0) return false
+        val urls = (0 until history.size).map { history.getItemAtIndex(it).url ?: "" }
+        val targetIndex = BackHistoryHelper.findPreviousTargetIndex(urls, history.currentIndex)
+            ?: return false
+        val steps = targetIndex - history.currentIndex
+        return if (wv.canGoBackOrForward(steps)) {
+            wv.goBackOrForward(steps)
+            true
+        } else {
+            false
+        }
+    }
+
+    private fun handleBackPress() {
+        // 1. Close open dialog/overlay/toolbar or fullscreen video
         if (binding.tabsHistoryOverlay.visibility == View.VISIBLE) {
             closeOverlayAndRestoreFocus(binding.tabsHistoryOverlay)
             return
@@ -2486,40 +2752,51 @@ class MainActivity : AppCompatActivity() {
             activeCustomViewChromeClient?.onHideCustomView()
             return
         }
+        if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
+            hideFloatingToolbar()
+            return
+        }
+
+        // 2. Close page popup
         val app = activeInstalledApp
         if (app != null) {
             val popup = appPopupWebView
             if (popup != null) {
-                if (popup.canGoBack()) {
-                    popup.goBack()
-                } else {
+                if (!goBackSkippingRedirectLoop(popup)) {
                     dismissAppPopupWebView()
                 }
                 return
             }
+            // 3. Go back one page (skipping redirect loops)
             val wv = appWebViews[app.url]
-            if (wv != null && wv.canGoBack()) {
-                wv.goBack()
-            } else {
-                exitAppModeIfActive()
+            if (wv != null && goBackSkippingRedirectLoop(wv)) {
+                return
             }
+            // 4. Ask to leave installed app
+            confirmExitApp(app)
             return
         }
+
         val tab = activeTab()
-        if (!tab.isHome && binding.floatingToolbarWrap.visibility == View.VISIBLE) {
-            hideFloatingToolbar()
-            return
-        }
         val wv = tab.webView
-        if (!tab.isHome && wv != null && wv.canGoBack()) {
-            wv.goBack()
+        if (!tab.isHome && wv != null && goBackSkippingRedirectLoop(wv)) {
             return
         }
         if (!tab.isHome) {
             showHomeInActiveTab()
             return
         }
-        super.onBackPressed()
+        // 4. Ask to leave StreamDeckTV
+        showExitConfirmDialog(
+            title = "Do you want to leave?",
+            message = "Exit StreamDeckTV?",
+            onLeave = { finish() }
+        )
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        handleBackPress()
     }
 
     override fun onPause() {

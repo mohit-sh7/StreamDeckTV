@@ -1,11 +1,14 @@
 package com.streamtv.browser
 
 import com.streamtv.browser.browser.AdBlockRules
+import com.streamtv.browser.browser.BackHistoryHelper
 import com.streamtv.browser.browser.BrowserUrlPolicy
 import com.streamtv.browser.browser.UrlHelper
 import com.streamtv.browser.extensions.ExtensionManager
 import com.streamtv.browser.player.StreamSniffer
+import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
+import com.streamtv.browser.ui.ThemeManager
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,5 +124,43 @@ class BrowserCoreTests {
         assertEquals("https://example.com/watch", UrlHelper.upgradePublicHttpToHttps("http://example.com/watch"))
         assertEquals("http://192.168.1.50:32400/web", UrlHelper.upgradePublicHttpToHttps("http://192.168.1.50:32400/web"))
         assertEquals("http://localhost:32400/web", UrlHelper.upgradePublicHttpToHttps("http://localhost:32400/web"))
+    }
+
+    @Test
+    fun `redirect loop skipping finds previous distinct page`() {
+        val list = listOf(
+            "https://example.com/",
+            "https://www.youtube.com/",
+            "https://www.youtube.com/tv",
+            "https://www.youtube.com/tv/"
+        )
+        assertEquals(1, BackHistoryHelper.findPreviousTargetIndex(list, 3))
+        assertEquals(0, BackHistoryHelper.findPreviousTargetIndex(list, 1))
+        assertEquals(null, BackHistoryHelper.findPreviousTargetIndex(list, 0))
+    }
+
+    @Test
+    fun `phone remote safely decodes malformed percent encoding`() {
+        assertEquals(null, PhoneRemoteServer.safeDecode("%"))
+        assertEquals(null, PhoneRemoteServer.safeDecode("abc%2"))
+        assertEquals(null, PhoneRemoteServer.extractQueryParam("/?token=%", "token"))
+        assertEquals("abc123", PhoneRemoteServer.extractQueryParam("/?token=abc123&k=UP", "token"))
+        assertEquals("UP", PhoneRemoteServer.extractQueryParam("/api/key?token=abc&k=UP", "k"))
+    }
+
+    @Test
+    fun `all 13 themes have unique ids and valid hex colors`() {
+        val themes = ThemeManager.UiTheme.values()
+        assertEquals(13, themes.size)
+        assertEquals(13, themes.map { it.id }.toSet().size)
+        val hexRegex = Regex("^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
+        themes.forEach { t ->
+            assertTrue("${t.id} bgHex", hexRegex.matches(t.bgHex))
+            assertTrue("${t.id} surfaceHex", hexRegex.matches(t.surfaceHex))
+            assertTrue("${t.id} borderHex", hexRegex.matches(t.borderHex))
+            assertTrue("${t.id} accentHex", hexRegex.matches(t.accentHex))
+            assertTrue("${t.id} textPrimaryHex", hexRegex.matches(t.textPrimaryHex))
+            assertTrue("${t.id} textSecondaryHex", hexRegex.matches(t.textSecondaryHex))
+        }
     }
 }
