@@ -164,24 +164,61 @@ object SiteProfileManager {
 
         var currentEl = null;
 
+        var focusableSelector = 'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [data-testid*="card"], [data-testid*="season"], [data-testid*="episode"], [data-testid*="button"], [tabindex]:not([tabindex="-1"]), input, select, video';
+
+        function isVisibleBox(el) {
+            if (!el) return false;
+            var r = el.getBoundingClientRect();
+            if (r.width < 16 || r.height < 16) return false;
+            var cs = window.getComputedStyle(el);
+            return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+        }
+
         function getActiveScope() {
             var dialogs = Array.prototype.slice.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"]'));
             for (var i = dialogs.length - 1; i >= 0; i--) {
                 var d = dialogs[i];
+                if (!isVisibleBox(d)) continue;
                 var r = d.getBoundingClientRect();
-                var cs = window.getComputedStyle(d);
-                if (r.width > 180 && r.height > 180 && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') {
+                if (r.width > 180 && r.height > 180 && d.querySelector(focusableSelector)) {
                     return { root: d, isModal: true };
                 }
+            }
+            var fixedNodes = Array.prototype.slice.call(document.querySelectorAll('div, section, article, aside'));
+            var bestModal = null;
+            var bestZ = 9;
+            for (var j = fixedNodes.length - 1; j >= 0; j--) {
+                var n = fixedNodes[j];
+                if (n.id === 'sdtv-video-loader') continue;
+                var cs = window.getComputedStyle(n);
+                if (cs.position !== 'fixed') continue;
+                if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+                var r2 = n.getBoundingClientRect();
+                var z = parseInt(cs.zIndex, 10);
+                if (isNaN(z)) z = 0;
+                if (z > bestZ && r2.width > window.innerWidth * 0.35 && r2.height > window.innerHeight * 0.35 && n.querySelector(focusableSelector)) {
+                    bestZ = z;
+                    bestModal = n;
+                }
+            }
+            if (bestModal) {
+                return { root: bestModal, isModal: true };
             }
             return { root: document, isModal: false };
         }
 
+        function isNotCovered(el, r) {
+            var cx = r.left + r.width / 2;
+            var cy = r.top + r.height / 2;
+            if (cx < 0 || cy < 0 || cx >= window.innerWidth || cy >= window.innerHeight) return true;
+            var topEl = document.elementFromPoint(cx, cy);
+            if (!topEl) return true;
+            return topEl === el || el.contains(topEl) || topEl.contains(el);
+        }
+
         function getFocusables() {
             var scope = getActiveScope();
-            var list = Array.prototype.slice.call(scope.root.querySelectorAll(
-                'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [data-testid*="card"], [tabindex]:not([tabindex="-1"]), input, select, video'
-            ));
+            var list = Array.prototype.slice.call(scope.root.querySelectorAll(focusableSelector));
             return list.filter(function(el) {
                 if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
                 if (el.closest('[aria-hidden="true"]')) return false;
@@ -189,7 +226,8 @@ object SiteProfileManager {
                 if (r.width < 16 || r.height < 16) return false;
                 var cs = window.getComputedStyle(el);
                 if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.pointerEvents === 'none') return false;
-                return r.bottom >= -200 && r.top <= window.innerHeight + 400 && r.right >= 0;
+                if (r.bottom < -200 || r.top > window.innerHeight + 400 || r.right < 0) return false;
+                return isNotCovered(el, r);
             });
         }
 
@@ -215,6 +253,15 @@ object SiteProfileManager {
             }
         }
 
+        function syncFocusToActiveScreen() {
+            var scope = getActiveScope();
+            var items = getFocusables();
+            if (!items.length) return;
+            if (!currentEl || !document.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
+                setFocus(items[0]);
+            }
+        }
+
         setTimeout(function() {
             if (!currentEl) {
                 var first = getFocusables();
@@ -225,14 +272,15 @@ object SiteProfileManager {
         window.__streamTvMove = function(dir) {
             if (dir === 'ENTER') {
                 if (currentEl && document.contains(currentEl)) {
-                    currentEl.click();
-                    setTimeout(function() {
-                        var scope = getActiveScope();
-                        if (scope.isModal && (!currentEl || !scope.root.contains(currentEl))) {
-                            var modalItems = getFocusables();
-                            if (modalItems.length) setFocus(modalItems[0]);
-                        }
-                    }, 180);
+                    var target = currentEl;
+                    if (target.tagName === 'DIV') {
+                        var inner = target.querySelector('a[href], button, [role="button"]');
+                        if (inner) target = inner;
+                    }
+                    try { target.focus({ preventScroll: true }); } catch(e) {}
+                    target.click();
+                    setTimeout(syncFocusToActiveScreen, 200);
+                    setTimeout(syncFocusToActiveScreen, 600);
                 } else {
                     var v = document.querySelector('video');
                     if (v) { if (v.paused) v.play(); else v.pause(); }
