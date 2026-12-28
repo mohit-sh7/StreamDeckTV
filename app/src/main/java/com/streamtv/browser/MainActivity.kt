@@ -168,10 +168,17 @@ class MainActivity : AppCompatActivity() {
         setupCursorLayout()
         setupWebErrorOverlay()
 
+        val savedOk = restoreTabsIntoMemory()
         val openedFromIntent = handleIntentUrl(intent)
-        restoreTabsState(openedFromIntent)
-        if (!openedFromIntent && !themeManager.onboardingCompleted) {
-            showOnboardingTour()
+        if (!openedFromIntent) {
+            if (savedOk) {
+                switchToTab(activeTabIndex)
+            } else {
+                switchToTab(0)
+            }
+            if (!themeManager.onboardingCompleted) {
+                showOnboardingTour()
+            }
         }
 
         // Defer non-critical first-frame work so cold start renders immediately
@@ -947,22 +954,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun restoreTabsState(openedFromIntent: Boolean) {
+    private fun restoreTabsIntoMemory(): Boolean {
         val (savedTabs, savedActive) = storage.getSavedTabs()
         if (savedTabs.isEmpty()) {
             if (tabs.isEmpty()) {
-                createNewTab(openHome = true)
+                tabs.add(BrowserTab(id = UUID.randomUUID().toString(), isHome = true))
+                activeTabIndex = 0
             }
-            return
+            return false
         }
         if (tabs.isEmpty()) {
             tabs.addAll(savedTabs)
-            if (!openedFromIntent) {
-                switchToTab(savedActive)
-            } else {
-                binding.tvTabsBadge.text = "${tabs.size}"
-            }
+            activeTabIndex = savedActive.coerceIn(0, tabs.lastIndex)
         }
+        return true
     }
 
     private fun showThemeAndWallpaperDialog() {
