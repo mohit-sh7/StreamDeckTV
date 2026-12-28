@@ -2,6 +2,7 @@ package com.streamtv.browser.data
 
 import android.content.Context
 import com.streamtv.browser.model.Bookmark
+import com.streamtv.browser.model.BrowserTab
 import com.streamtv.browser.model.HistoryEntry
 import com.streamtv.browser.model.InstalledApp
 import org.json.JSONArray
@@ -187,6 +188,43 @@ class BrowserStorage(context: Context) {
         return current
     }
 
+    fun saveTabs(tabs: List<BrowserTab>, activeIndex: Int) {
+        val arr = JSONArray()
+        tabs.forEach { t ->
+            arr.put(JSONObject().apply {
+                put("id", t.id)
+                put("url", t.url)
+                put("title", t.title)
+                put("isHome", t.isHome)
+            })
+        }
+        prefs.edit()
+            .putString(KEY_SAVED_TABS, arr.toString())
+            .putInt(KEY_ACTIVE_TAB_INDEX, activeIndex.coerceAtLeast(0))
+            .apply()
+    }
+
+    fun getSavedTabs(): Pair<MutableList<BrowserTab>, Int> {
+        val raw = prefs.getString(KEY_SAVED_TABS, null) ?: return Pair(mutableListOf(), 0)
+        val list = try {
+            val arr = JSONArray(raw)
+            MutableList(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                BrowserTab(
+                    id = obj.optString("id", UUID.randomUUID().toString()),
+                    url = obj.optString("url", ""),
+                    title = obj.optString("title", "Home"),
+                    isHome = obj.optBoolean("isHome", true)
+                )
+            }
+        } catch (_: Exception) {
+            mutableListOf()
+        }
+        val activeIdx = prefs.getInt(KEY_ACTIVE_TAB_INDEX, 0)
+            .coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        return Pair(list, activeIdx)
+    }
+
     private fun defaultBookmarks(): MutableList<Bookmark> = mutableListOf(
         Bookmark("yt", "YouTube TV", "https://www.youtube.com/tv", "#FF3B30"),
         Bookmark("hotstar", "Hotstar", "https://www.hotstar.com", "#1F80E0"),
@@ -201,6 +239,8 @@ class BrowserStorage(context: Context) {
         private const val KEY_BOOKMARKS = "bookmarks_json"
         private const val KEY_HISTORY = "history_json"
         private const val KEY_INSTALLED_APPS = "installed_apps_json"
+        private const val KEY_SAVED_TABS = "saved_tabs_json"
+        private const val KEY_ACTIVE_TAB_INDEX = "saved_active_tab_index"
         private const val MAX_HISTORY = 100
         private val ACCENT_PALETTE = listOf("#00D4FF", "#FF3B30", "#9146FF", "#E5A00D", "#34C759", "#FF9500")
     }

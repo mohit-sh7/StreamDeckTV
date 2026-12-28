@@ -20,12 +20,15 @@ import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -93,6 +96,8 @@ class MainActivity : AppCompatActivity() {
     private var appPopupWebView: WebView? = null
     private var homeFilterStreaming = false
     private var backLongPressConsumed = false
+    private var previousFocusView: View? = null
+    private var pendingFailedUrl: String? = null
 
     private data class PendingDownload(
         val url: String,
@@ -148,9 +153,10 @@ class MainActivity : AppCompatActivity() {
         setupToolbar()
         setupHomeGrid()
         setupCursorLayout()
-        createNewTab(openHome = true)
+        setupWebErrorOverlay()
 
         val openedFromIntent = handleIntentUrl(intent)
+        restoreTabsState(openedFromIntent)
         if (!openedFromIntent && !themeManager.onboardingCompleted) {
             showOnboardingTour()
         }
@@ -182,7 +188,15 @@ class MainActivity : AppCompatActivity() {
         }
         val targetUrl = dataUrl ?: aliasUrl ?: return false
 
+        if (customVideoView != null) {
+            activeCustomViewChromeClient?.onHideCustomView()
+        }
+        binding.designPickerOverlay.visibility = View.GONE
+        binding.tabsHistoryOverlay.visibility = View.GONE
         binding.onboardingOverlay.visibility = View.GONE
+        setBackgroundFocusBlocked(false)
+        hideWebErrorScreen()
+
         val isAppMode = intent?.getBooleanExtra(TvChannelHelper.EXTRA_APP_MODE, false) == true
         if (isAppMode) {
             val title = intent?.getStringExtra(TvChannelHelper.EXTRA_APP_TITLE)
@@ -762,7 +776,147 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun captureFocusBeforeOverlay() {
+        if (binding.designPickerOverlay.visibility != View.VISIBLE &&
+            binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
+            binding.onboardingOverlay.visibility != View.VISIBLE
+        ) {
+            previousFocusView = currentFocus
+        }
+    }
+
+    private fun setBackgroundFocusBlocked(blocked: Boolean) {
+        val mode = if (blocked) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+        binding.homeContainer.descendantFocusability = mode
+        binding.webViewContainer.descendantFocusability = mode
+        binding.floatingToolbarWrap.descendantFocusability = mode
+        binding.webErrorOverlay.descendantFocusability = mode
+    }
+
+    private fun restoreFocusAfterOverlay() {
+        val target = previousFocusView
+        previousFocusView = null
+        if (activeInstalledApp != null) {
+            (appPopupWebView ?: appWebViews[activeInstalledApp?.url])?.requestFocus()
+            return
+        }
+        val tab = activeTab()
+        if (!tab.isHome) {
+            if (binding.webErrorOverlay.visibility == View.VISIBLE) {
+                binding.btnWebErrorRetry.requestFocus()
+            } else {
+                tab.webView?.requestFocus()
+            }
+            return
+        }
+        if (target != null && target.isAttachedToWindow && target.visibility == View.VISIBLE && target.isFocusable) {
+            target.requestFocus()
+        } else {
+            binding.btnHomeSearch.requestFocus()
+        }
+    }
+
+    private fun closeOverlayAndRestoreFocus(overlay: View) {
+        overlay.visibility = View.GONE
+        setBackgroundFocusBlocked(false)
+        restoreFocusAfterOverlay()
+    }
+
+    private fun setupWebErrorOverlay() {
+        binding.btnWebErrorRetry.setOnClickListener {
+            val urlToRetry = pendingFailedUrl
+            hideWebErrorScreen()
+            val app = activeInstalledApp
+            if (app != null) {
+                val wv = appPopupWebView ?: appWebViews[app.url]
+                if (wv != null) {
+                    wv.reload()
+                } else {
+                    openInstalledApp(app)
+                }
+            } else {
+                val tab = activeTab()
+                val wv = ensureWebView(tab)
+                if (wv.parent == null) {
+                    binding.webViewContainer.removeAllViews()
+                    binding.webViewContainer.addView(wv)
+                }
+                if (!urlToRetry.isNullOrBlank()) {
+                    wv.loadUrl(urlToRetry)
+                } else if (tab.url.isNotBlank()) {
+                    wv.loadUrl(tab.url)
+                } else {
+                    wv.reload()
+                }
+                wv.requestFocus()
+            }
+        }
+        binding.btnWebErrorHome.setOnClickListener {
+            hideWebErrorScreen()
+            if (activeInstalledApp != null) {
+                exitAppModeIfActive()
+            } else {
+                showHomeInActiveTab()
+            }
+        }
+    }
+
+    private fun showWebErrorScreen(title: String, detail: String, failedUrl: String?) {
+        pendingFailedUrl = failedUrl
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        binding.webErrorOverlay.background = themeManager.createBackgroundDrawable(theme, density)
+        binding.webErrorCard.background = themeManager.createSurfaceDrawable(theme, density)
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val textSecondary = Color.parseColor(theme.textSecondaryHex)
+        val typeface = themeManager.typefaceFor(theme)
+        binding.tvWebErrorTitle.text = title
+        binding.tvWebErrorTitle.setTextColor(textPrimary)
+        binding.tvWebErrorTitle.typeface = typeface
+        binding.tvWebErrorDetail.text = detail
+        binding.tvWebErrorDetail.setTextColor(textSecondary)
+        binding.tvWebErrorDetail.typeface = typeface
+        listOf(binding.btnWebErrorRetry, binding.btnWebErrorHome).forEach { btn ->
+            btn.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
+            btn.setTextColor(textPrimary)
+            btn.typeface = typeface
+        }
+        binding.webErrorOverlay.visibility = View.VISIBLE
+        binding.btnWebErrorRetry.post { binding.btnWebErrorRetry.requestFocus() }
+    }
+
+    private fun hideWebErrorScreen() {
+        pendingFailedUrl = null
+        binding.webErrorOverlay.visibility = View.GONE
+    }
+
+    private fun saveTabsState() {
+        if (tabs.isNotEmpty()) {
+            storage.saveTabs(tabs, activeTabIndex)
+        }
+    }
+
+    private fun restoreTabsState(openedFromIntent: Boolean) {
+        val (savedTabs, savedActive) = storage.getSavedTabs()
+        if (savedTabs.isEmpty()) {
+            if (tabs.isEmpty()) {
+                createNewTab(openHome = true)
+            }
+            return
+        }
+        if (tabs.isEmpty()) {
+            tabs.addAll(savedTabs)
+            if (!openedFromIntent) {
+                switchToTab(savedActive)
+            } else {
+                binding.tvTabsBadge.text = "${tabs.size}"
+            }
+        }
+    }
+
     private fun showThemeAndWallpaperDialog() {
+        captureFocusBeforeOverlay()
+        setBackgroundFocusBlocked(true)
         val activeTheme = themeManager.currentTheme
         val density = resources.displayMetrics.density
         binding.designPickerOverlay.background = themeManager.createBackgroundDrawable(activeTheme, density)
@@ -778,16 +932,14 @@ class MainActivity : AppCompatActivity() {
         binding.rvDesignPreviews.adapter = DesignPreviewAdapter(themeManager) { picked ->
             themeManager.currentTheme = picked
             applyThemeAndWallpaper()
-            binding.designPickerOverlay.visibility = View.GONE
+            closeOverlayAndRestoreFocus(binding.designPickerOverlay)
             Toast.makeText(this, "Design: ${picked.label}", Toast.LENGTH_SHORT).show()
-            binding.btnHomeSearch.requestFocus()
         }
         binding.btnDesignWallpaper.setOnClickListener {
             showWallpaperPickerDialog()
         }
         binding.btnDesignClose.setOnClickListener {
-            binding.designPickerOverlay.visibility = View.GONE
-            binding.btnHomeSearch.requestFocus()
+            closeOverlayAndRestoreFocus(binding.designPickerOverlay)
         }
         binding.designPickerOverlay.visibility = View.VISIBLE
         binding.rvDesignPreviews.post { binding.rvDesignPreviews.requestFocus() }
@@ -812,6 +964,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showOnboardingTour() {
+        captureFocusBeforeOverlay()
+        setBackgroundFocusBlocked(true)
         binding.onboardingOverlay.visibility = View.VISIBLE
         binding.wvOnboarding.visibility = View.VISIBLE
         binding.wvOnboarding.alpha = 1f
@@ -844,8 +998,7 @@ class MainActivity : AppCompatActivity() {
                             .withEndAction {
                                 binding.wvOnboarding.visibility = View.GONE
                                 binding.wvOnboarding.loadUrl("about:blank")
-                                binding.onboardingOverlay.visibility = View.GONE
-                                binding.btnHomeSearch.requestFocus()
+                                closeOverlayAndRestoreFocus(binding.onboardingOverlay)
                             }
                             .start()
                     }
@@ -947,6 +1100,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openInstalledApp(app: InstalledApp) {
         pauseActiveWebMedia()
+        hideWebErrorScreen()
         activeInstalledApp = app
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         binding.floatingToolbarWrap.visibility = View.GONE
@@ -983,6 +1137,13 @@ class MainActivity : AppCompatActivity() {
                         return false
                     }
 
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        if (activeInstalledApp?.url == app.url) {
+                            hideWebErrorScreen()
+                        }
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         if (view != null && !url.isNullOrBlank()) {
@@ -992,6 +1153,41 @@ class MainActivity : AppCompatActivity() {
                             extensionManager.injectMatchingExtensions(view, url)
                             injectVideoLoadingOverlay(view)
                         }
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        super.onReceivedError(view, request, error)
+                        if (request?.isForMainFrame == true && error?.errorCode != -1) {
+                            val failUrl = request.url?.toString() ?: app.url
+                            val detail = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                                ?: "Unable to reach $failUrl"
+                            if (activeInstalledApp?.url == app.url) {
+                                showWebErrorScreen("Couldn't load ${app.title}", detail, failUrl)
+                            }
+                        }
+                    }
+
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        if (view != null) {
+                            binding.webViewContainer.removeView(view)
+                            view.destroy()
+                        }
+                        appWebViews.remove(app.url)
+                        if (activeInstalledApp?.url == app.url) {
+                            showWebErrorScreen(
+                                "App page crashed",
+                                "The page stopped responding. Retry or return Home.",
+                                app.url
+                            )
+                        }
+                        return true
                     }
                 }
                 webChromeClient = createTvWebChromeClient(tab = null)
@@ -1013,13 +1209,18 @@ class MainActivity : AppCompatActivity() {
     private fun exitAppModeIfActive() {
         val app = activeInstalledApp ?: return
         dismissAppPopupWebView()
+        hideWebErrorScreen()
         pauseWebView(appWebViews[app.url])
         activeInstalledApp = null
         binding.webViewContainer.removeAllViews()
-        binding.homeContainer.visibility = View.VISIBLE
         binding.floatingToolbarWrap.visibility = View.GONE
-        binding.cursorLayout.invalidate()
-        binding.btnHomeSearch.requestFocus()
+        if (tabs.isNotEmpty() && !activeTab().isHome) {
+            switchToTab(activeTabIndex)
+        } else {
+            binding.homeContainer.visibility = View.VISIBLE
+            binding.cursorLayout.invalidate()
+            binding.btnHomeSearch.requestFocus()
+        }
     }
 
     private fun dismissAppPopupWebView() {
@@ -1194,6 +1395,7 @@ class MainActivity : AppCompatActivity() {
         if (!urlToLoad.isNullOrBlank()) {
             loadUrlInActiveTab(urlToLoad)
         }
+        saveTabsState()
     }
 
     private fun pauseWebView(wv: WebView?) {
@@ -1223,6 +1425,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun switchToTab(index: Int) {
         if (index !in tabs.indices) return
+        hideWebErrorScreen()
         if (index != activeTabIndex) {
             tabs.getOrNull(activeTabIndex)?.let { prev ->
                 if (!prev.isHome) pauseWebView(prev.webView)
@@ -1241,9 +1444,13 @@ class MainActivity : AppCompatActivity() {
             binding.floatingToolbarWrap.visibility = View.GONE
         } else {
             binding.homeContainer.visibility = View.GONE
+            val hadWebView = tab.webView != null
             val wv = ensureWebView(tab)
             resumeWebView(wv)
             binding.webViewContainer.addView(wv)
+            if (!hadWebView && tab.url.isNotBlank()) {
+                wv.loadUrl(tab.url)
+            }
             binding.etUrl.setText(tab.url)
             applyInputMode(SiteProfileManager.resolveProfile(tab.url).inputMode)
             toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
@@ -1252,9 +1459,11 @@ class MainActivity : AppCompatActivity() {
         binding.tvTabsBadge.text = "${tabs.size}"
         refreshNativeStreamButton()
         binding.cursorLayout.invalidate()
+        saveTabsState()
     }
 
     private fun showHomeInActiveTab() {
+        hideWebErrorScreen()
         val tab = activeTab()
         pauseWebView(tab.webView)
         tab.isHome = true
@@ -1266,6 +1475,7 @@ class MainActivity : AppCompatActivity() {
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         binding.floatingToolbarWrap.visibility = View.GONE
         binding.cursorLayout.invalidate()
+        saveTabsState()
     }
 
     private fun applyInputMode(mode: SiteProfileManager.InputMode) {
@@ -1283,6 +1493,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadUrlInActiveTab(url: String) {
+        hideWebErrorScreen()
         val profile = SiteProfileManager.resolveProfile(url)
         val targetUrl = profile.redirectUrl ?: url
 
@@ -1310,6 +1521,7 @@ class MainActivity : AppCompatActivity() {
         wv.loadUrl(targetUrl)
         wv.requestFocus()
         binding.cursorLayout.invalidate()
+        saveTabsState()
     }
 
     private fun ensureWebView(tab: BrowserTab): WebView {
@@ -1362,6 +1574,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                if (tab == activeTab()) {
+                    hideWebErrorScreen()
+                }
                 if (!url.isNullOrBlank()) {
                     tab.url = url
                     tab.detectedStreamUrl = null
@@ -1391,7 +1606,43 @@ class MainActivity : AppCompatActivity() {
                     SiteProfileManager.injectSiteOptimizations(view, url)
                     extensionManager.injectMatchingExtensions(view, url)
                     injectVideoLoadingOverlay(view)
+                    saveTabsState()
                 }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && error?.errorCode != -1) {
+                    val failUrl = request.url?.toString() ?: tab.url
+                    val detail = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                        ?: "Unable to reach $failUrl"
+                    if (tab == activeTab() && !tab.isHome) {
+                        showWebErrorScreen("Couldn't load this page", detail, failUrl)
+                    }
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                if (view != null) {
+                    binding.webViewContainer.removeView(view)
+                    view.destroy()
+                }
+                tab.webView = null
+                if (tab == activeTab() && !tab.isHome) {
+                    showWebErrorScreen(
+                        "Page crashed",
+                        "The page stopped responding. Retry or return Home.",
+                        tab.url
+                    )
+                }
+                return true
             }
         }
 
@@ -1437,7 +1688,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (tab != null && !title.isNullOrBlank()) tab.title = title
+                if (tab != null && !title.isNullOrBlank()) {
+                    tab.title = title
+                    saveTabsState()
+                }
             }
 
             override fun onCreateWindow(
@@ -1676,16 +1930,19 @@ class MainActivity : AppCompatActivity() {
             btn.typeface = typeface
         }
         binding.btnPanelClose.setOnClickListener {
-            binding.tabsHistoryOverlay.visibility = View.GONE
-            binding.btnHomeSearch.requestFocus()
+            closeOverlayAndRestoreFocus(binding.tabsHistoryOverlay)
         }
     }
 
     private fun showTabsDialog() {
+        captureFocusBeforeOverlay()
+        setBackgroundFocusBlocked(true)
         stylePanelOverlayHeader("Open Tabs (${tabs.size})", "+ New Tab")
         binding.btnPanelAction.visibility = View.VISIBLE
         binding.btnPanelAction.setOnClickListener {
             binding.tabsHistoryOverlay.visibility = View.GONE
+            setBackgroundFocusBlocked(false)
+            previousFocusView = null
             createNewTab(openHome = true)
         }
 
@@ -1696,6 +1953,8 @@ class MainActivity : AppCompatActivity() {
             themeManager = themeManager,
             onSelect = { idx ->
                 binding.tabsHistoryOverlay.visibility = View.GONE
+                setBackgroundFocusBlocked(false)
+                previousFocusView = null
                 switchToTab(idx)
             },
             onClose = { idx ->
@@ -1717,6 +1976,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "No browsing history yet", Toast.LENGTH_SHORT).show()
             return
         }
+        captureFocusBeforeOverlay()
+        setBackgroundFocusBlocked(true)
         val dialogTheme = themeManager.dialogThemeRes(themeManager.currentTheme)
         stylePanelOverlayHeader("Browsing History (${history.size})", "Clear History")
         binding.btnPanelAction.visibility = View.VISIBLE
@@ -1727,6 +1988,8 @@ class MainActivity : AppCompatActivity() {
             themeManager = themeManager,
             onClick = { entry ->
                 binding.tabsHistoryOverlay.visibility = View.GONE
+                setBackgroundFocusBlocked(false)
+                previousFocusView = null
                 loadUrlInActiveTab(entry.url)
             },
             onLongClick = { entry ->
@@ -1737,16 +2000,20 @@ class MainActivity : AppCompatActivity() {
                         when (which) {
                             0 -> {
                                 binding.tabsHistoryOverlay.visibility = View.GONE
+                                setBackgroundFocusBlocked(false)
+                                previousFocusView = null
                                 loadUrlInActiveTab(entry.url)
                             }
                             1 -> {
                                 binding.tabsHistoryOverlay.visibility = View.GONE
+                                setBackgroundFocusBlocked(false)
+                                previousFocusView = null
                                 createNewTab(openHome = false, urlToLoad = entry.url)
                             }
                             2 -> {
                                 val updated = storage.removeHistory(entry.id)
                                 if (updated.isEmpty()) {
-                                    binding.tabsHistoryOverlay.visibility = View.GONE
+                                    closeOverlayAndRestoreFocus(binding.tabsHistoryOverlay)
                                     Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
                                 } else {
                                     binding.tvPanelTitle.text = "Browsing History (${updated.size})"
@@ -1766,7 +2033,7 @@ class MainActivity : AppCompatActivity() {
                 .setMessage("Remove all $count visited pages from history?")
                 .setPositiveButton("Clear") { _, _ ->
                     storage.clearHistory()
-                    binding.tabsHistoryOverlay.visibility = View.GONE
+                    closeOverlayAndRestoreFocus(binding.tabsHistoryOverlay)
                     Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Cancel", null)
@@ -1914,6 +2181,13 @@ class MainActivity : AppCompatActivity() {
             backLongPressConsumed = false
             return true
         }
+        if (binding.tabsHistoryOverlay.visibility == View.VISIBLE ||
+            binding.designPickerOverlay.visibility == View.VISIBLE ||
+            binding.onboardingOverlay.visibility == View.VISIBLE ||
+            binding.webErrorOverlay.visibility == View.VISIBLE
+        ) {
+            return super.dispatchKeyEvent(event)
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
                 backLongPressConsumed = false
@@ -2041,13 +2315,20 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (binding.tabsHistoryOverlay.visibility == View.VISIBLE) {
-            binding.tabsHistoryOverlay.visibility = View.GONE
-            binding.btnHomeSearch.requestFocus()
+            closeOverlayAndRestoreFocus(binding.tabsHistoryOverlay)
             return
         }
         if (binding.designPickerOverlay.visibility == View.VISIBLE) {
-            binding.designPickerOverlay.visibility = View.GONE
-            binding.btnHomeSearch.requestFocus()
+            closeOverlayAndRestoreFocus(binding.designPickerOverlay)
+            return
+        }
+        if (binding.webErrorOverlay.visibility == View.VISIBLE) {
+            hideWebErrorScreen()
+            if (activeInstalledApp != null) {
+                exitAppModeIfActive()
+            } else {
+                showHomeInActiveTab()
+            }
             return
         }
         if (customVideoView != null) {
@@ -2093,6 +2374,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         pauseActiveWebMedia()
+        saveTabsState()
     }
 
     override fun onResume() {
