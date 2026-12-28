@@ -1,5 +1,6 @@
 package com.streamtv.browser
 
+import android.Manifest
 import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.Context
@@ -9,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -37,11 +39,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.streamtv.browser.browser.AdBlocker
 import com.streamtv.browser.browser.SiteProfileManager
 import com.streamtv.browser.browser.TvWebViewFactory
+import com.streamtv.browser.browser.UrlHelper
 import com.streamtv.browser.data.BrowserStorage
 import com.streamtv.browser.databinding.ActivityMainBinding
 import com.streamtv.browser.extensions.ExtensionManager
@@ -86,8 +90,29 @@ class MainActivity : AppCompatActivity() {
     private var featuredBookmark: Bookmark? = null
     private var activeInstalledApp: InstalledApp? = null
     private val appWebViews = mutableMapOf<String, WebView>()
+    private var appPopupWebView: WebView? = null
     private var homeFilterStreaming = false
     private var backLongPressConsumed = false
+
+    private data class PendingDownload(
+        val url: String,
+        val userAgent: String?,
+        val contentDisposition: String?,
+        val mimeType: String?
+    )
+
+    private var pendingDownload: PendingDownload? = null
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingDownload
+        pendingDownload = null
+        if (granted && pending != null) {
+            enqueueDownload(pending.url, pending.userAgent, pending.contentDisposition, pending.mimeType)
+        } else if (!granted && pending != null) {
+            Toast.makeText(this, "Storage permission is required to download files", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
@@ -970,6 +995,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 webChromeClient = createTvWebChromeClient(tab = null)
+                setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                    enqueueDownload(url, userAgent, contentDisposition, mimeType)
+                }
                 loadUrl(targetUrl)
             }
         }
@@ -984,6 +1012,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun exitAppModeIfActive() {
         val app = activeInstalledApp ?: return
+        dismissAppPopupWebView()
         pauseWebView(appWebViews[app.url])
         activeInstalledApp = null
         binding.webViewContainer.removeAllViews()
@@ -991,6 +1020,16 @@ class MainActivity : AppCompatActivity() {
         binding.floatingToolbarWrap.visibility = View.GONE
         binding.cursorLayout.invalidate()
         binding.btnHomeSearch.requestFocus()
+    }
+
+    private fun dismissAppPopupWebView() {
+        val popup = appPopupWebView ?: return
+        appPopupWebView = null
+        binding.webViewContainer.removeView(popup)
+        popup.destroy()
+        activeInstalledApp?.let { app ->
+            appWebViews[app.url]?.requestFocus()
+        }
     }
 
     private fun showAppModeMenu(app: InstalledApp) {
@@ -1413,6 +1452,29 @@ class MainActivity : AppCompatActivity() {
                     return false
                 }
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                if (tab == null && activeInstalledApp != null) {
+                    dismissAppPopupWebView()
+                    val popupWv = TvWebViewFactory.create(this@MainActivity).apply {
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                                val reqUrl = request?.url?.toString()
+                                if (adBlocker.shouldBlock(reqUrl)) {
+                                    adBlocker.recordBlocked()
+                                    runOnUiThread { refreshAdBlockBadge() }
+                                    return adBlocker.emptyResponse()
+                                }
+                                return super.shouldInterceptRequest(view, request)
+                            }
+                        }
+                        webChromeClient = createTvWebChromeClient(tab = null)
+                    }
+                    appPopupWebView = popupWv
+                    binding.webViewContainer.addView(popupWv)
+                    popupWv.requestFocus()
+                    transport.webView = popupWv
+                    resultMsg.sendToTarget()
+                    return true
+                }
                 val newTab = BrowserTab(id = UUID.randomUUID().toString(), isHome = false)
                 tabs.add(newTab)
                 val newWv = ensureWebView(newTab)
@@ -1420,6 +1482,20 @@ class MainActivity : AppCompatActivity() {
                 resultMsg.sendToTarget()
                 switchToTab(tabs.lastIndex)
                 return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                if (window != null && window == appPopupWebView) {
+                    dismissAppPopupWebView()
+                    return
+                }
+                val idx = tabs.indexOfFirst { it.webView == window }
+                if (idx >= 0 && tabs.size > 1) {
+                    val removed = tabs.removeAt(idx)
+                    removed.webView?.destroy()
+                    val nextIdx = activeTabIndex.coerceAtMost(tabs.lastIndex)
+                    switchToTab(nextIdx)
+                }
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -1448,12 +1524,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun normalizeInputToUrl(input: String): String {
-        val trimmed = input.trim()
-        return when {
-            trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-            trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
-            else -> "${themeManager.currentSearchEngine.searchUrlPrefix}${URLEncoder.encode(trimmed, "UTF-8")}"
-        }
+        return UrlHelper.normalizeInputToUrl(input, themeManager.currentSearchEngine.searchUrlPrefix)
     }
 
     private fun refreshAdBlockBadge() {
@@ -1486,6 +1557,14 @@ class MainActivity : AppCompatActivity() {
         contentDisposition: String?,
         mimeType: String?
     ) {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDownload = PendingDownload(url, userAgent, contentDisposition, mimeType)
+            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
         try {
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
             val request = DownloadManager.Request(Uri.parse(url)).apply {
@@ -1977,6 +2056,15 @@ class MainActivity : AppCompatActivity() {
         }
         val app = activeInstalledApp
         if (app != null) {
+            val popup = appPopupWebView
+            if (popup != null) {
+                if (popup.canGoBack()) {
+                    popup.goBack()
+                } else {
+                    dismissAppPopupWebView()
+                }
+                return
+            }
             val wv = appWebViews[app.url]
             if (wv != null && wv.canGoBack()) {
                 wv.goBack()
@@ -2022,6 +2110,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         phoneRemoteServer?.stop()
+        dismissAppPopupWebView()
         binding.wvOnboarding.destroy()
         appWebViews.values.forEach { it.destroy() }
         appWebViews.clear()

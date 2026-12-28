@@ -1,6 +1,7 @@
 package com.streamtv.browser
 
 import com.streamtv.browser.browser.AdBlockRules
+import com.streamtv.browser.browser.UrlHelper
 import com.streamtv.browser.extensions.ExtensionManager
 import com.streamtv.browser.player.StreamSniffer
 import org.junit.Assert.assertEquals
@@ -67,5 +68,29 @@ class BrowserCoreTests {
         assertTrue(AdBlockRules.isHotstarAdRequest("https://www.hotstar.com/ssai/manifest.m3u8"))
         assertTrue(AdBlockRules.isHotstarAdRequest("https://imasdk.googleapis.com/js/sdkloader/ima3.js"))
         assertFalse(AdBlockRules.isHotstarAdRequest("https://www.hotstar.com/in/shows/123"))
+    }
+
+    @Test
+    fun `addresses with paths and private LAN hosts normalize without searching`() {
+        val search = "https://www.google.com/search?q="
+        assertEquals("https://youtube.com/tv", UrlHelper.normalizeInputToUrl("youtube.com/tv", search))
+        assertEquals("https://www.hotstar.com/in/shows", UrlHelper.normalizeInputToUrl("www.hotstar.com/in/shows", search))
+        assertEquals("http://192.168.1.50:32400/web", UrlHelper.normalizeInputToUrl("192.168.1.50:32400/web", search))
+        assertEquals("http://10.0.0.12:8096", UrlHelper.normalizeInputToUrl("10.0.0.12:8096", search))
+        assertEquals("http://172.16.4.2/plex", UrlHelper.normalizeInputToUrl("172.16.4.2/plex", search))
+        assertEquals("http://localhost:32400/web", UrlHelper.normalizeInputToUrl("localhost:32400/web", search))
+        assertEquals("http://plex.local:32400", UrlHelper.normalizeInputToUrl("plex.local:32400", search))
+        assertEquals("https://www.google.com/search?q=watch+live+tv", UrlHelper.normalizeInputToUrl("watch live tv", search))
+    }
+
+    @Test
+    fun `private LAN host detection covers RFC1918 and local domains`() {
+        assertTrue(UrlHelper.isPrivateLanHost("192.168.0.10"))
+        assertTrue(UrlHelper.isPrivateLanHost("10.1.2.3"))
+        assertTrue(UrlHelper.isPrivateLanHost("172.20.0.5"))
+        assertTrue(UrlHelper.isPrivateLanHost("localhost"))
+        assertTrue(UrlHelper.isPrivateLanHost("nas.local"))
+        assertFalse(UrlHelper.isPrivateLanHost("172.32.0.1"))
+        assertFalse(UrlHelper.isPrivateLanHost("youtube.com"))
     }
 }
