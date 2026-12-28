@@ -127,8 +127,9 @@ object TvChannelHelper {
         } catch (_: Exception) {
             ""
         }
+        val scheme = if (url.startsWith("http://", ignoreCase = true)) "http" else "https"
         val posterUrl = preferredIconUrl?.takeIf { it.isNotBlank() }
-            ?: if (host.isNotBlank()) "https://www.google.com/s2/favicons?domain=$host&sz=256" else null
+            ?: if (host.isNotBlank()) "$scheme://$host/favicon.ico" else null
 
         val explicitIntent = Intent(context, MainActivity::class.java).apply {
             setPackage(context.packageName)

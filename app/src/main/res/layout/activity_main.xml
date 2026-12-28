@@ -580,7 +580,7 @@
                                         android:id="@+id/tvEngineDuckDuckGo"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Safari"
+                                        android:text="DuckDuckGo"
                                         android:textColor="@color/tv_text_primary"
                                         android:textSize="13sp"
                                         android:textStyle="bold" />

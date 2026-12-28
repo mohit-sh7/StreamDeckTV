@@ -530,11 +530,11 @@ class MainActivity : AppCompatActivity() {
         binding.pillEngineGoogle.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.GOOGLE) }
         binding.pillEngineYahoo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.YAHOO) }
         binding.pillEngineBing.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.BING) }
-        binding.pillEngineDuckDuckGo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.SAFARI) }
+        binding.pillEngineDuckDuckGo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.DUCKDUCKGO) }
         SiteLogoHelper.bindLogo(binding.ivEngineGoogle, ThemeManager.SearchEngine.GOOGLE.homepageUrl)
         SiteLogoHelper.bindLogo(binding.ivEngineYahoo, ThemeManager.SearchEngine.YAHOO.homepageUrl)
         SiteLogoHelper.bindLogo(binding.ivEngineBing, ThemeManager.SearchEngine.BING.homepageUrl)
-        binding.ivEngineDuckDuckGo.setImageResource(R.drawable.ic_logo_safari)
+        SiteLogoHelper.bindLogo(binding.ivEngineDuckDuckGo, ThemeManager.SearchEngine.DUCKDUCKGO.homepageUrl)
         updateSearchEngineUi()
     }
 
@@ -557,11 +557,7 @@ class MainActivity : AppCompatActivity() {
             else -> Color.BLACK
         }
 
-        if (active == ThemeManager.SearchEngine.SAFARI) {
-            binding.ivActiveSearchLogo.setImageResource(R.drawable.ic_logo_safari)
-        } else {
-            SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
-        }
+        SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
         binding.tvHomeSearchPrompt.text = "Search ${active.label} or type a URL"
         binding.etUrl.hint = "Search ${active.label} or enter URL"
 
@@ -569,7 +565,7 @@ class MainActivity : AppCompatActivity() {
             ThemeManager.SearchEngine.GOOGLE to Pair(binding.pillEngineGoogle, binding.tvEngineGoogle),
             ThemeManager.SearchEngine.YAHOO to Pair(binding.pillEngineYahoo, binding.tvEngineYahoo),
             ThemeManager.SearchEngine.BING to Pair(binding.pillEngineBing, binding.tvEngineBing),
-            ThemeManager.SearchEngine.SAFARI to Pair(binding.pillEngineDuckDuckGo, binding.tvEngineDuckDuckGo)
+            ThemeManager.SearchEngine.DUCKDUCKGO to Pair(binding.pillEngineDuckDuckGo, binding.tvEngineDuckDuckGo)
         )
         pills.forEach { (engine, views) ->
             val (pill, label) = views
@@ -673,6 +669,7 @@ class MainActivity : AppCompatActivity() {
             pill.typeface = typeface
         }
         updateHomeFilterUi()
+        updatePhoneRemoteIndicator()
         binding.searchProviderGroup.background = themeManager.createSurfaceDrawable(theme, density)
         updateSearchEngineUi()
 
@@ -996,7 +993,10 @@ class MainActivity : AppCompatActivity() {
             closeOverlayAndRestoreFocus(binding.designPickerOverlay)
         }
         binding.designPickerOverlay.visibility = View.VISIBLE
-        binding.rvDesignPreviews.post { binding.rvDesignPreviews.requestFocus() }
+        binding.rvDesignPreviews.post {
+            binding.rvDesignPreviews.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                ?: binding.rvDesignPreviews.requestFocus()
+        }
     }
 
     private fun showWallpaperPickerDialog() {
@@ -1913,9 +1913,11 @@ class MainActivity : AppCompatActivity() {
         }
         val remoteUrl = phoneRemoteServer?.start()
         if (remoteUrl == null) {
+            updatePhoneRemoteIndicator()
             Toast.makeText(this, "Connect TV to Wi-Fi/LAN to use Phone Remote", Toast.LENGTH_LONG).show()
             return
         }
+        updatePhoneRemoteIndicator()
 
         val qrBitmap = phoneRemoteServer!!.generateQrBitmap(remoteUrl)
         val density = resources.displayMetrics.density
@@ -1949,11 +1951,34 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
             .setTitle("Phone-to-TV Remote Keyboard")
             .setView(container)
-            .setPositiveButton("Keep Running", null)
+            .setPositiveButton("Keep Running") { _, _ ->
+                updatePhoneRemoteIndicator()
+            }
             .setNegativeButton("Stop Server") { _, _ ->
                 phoneRemoteServer?.stop()
+                updatePhoneRemoteIndicator()
             }
             .show()
+    }
+
+    private fun updatePhoneRemoteIndicator() {
+        val running = phoneRemoteServer?.isRunning() == true
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val activeTextColor = when {
+            theme == ThemeManager.UiTheme.LIVE_TILES ||
+                theme == ThemeManager.UiTheme.SWISS ||
+                theme == ThemeManager.UiTheme.PAPER ||
+                theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
+            theme == ThemeManager.UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
+            else -> Color.BLACK
+        }
+        binding.btnHomeQr.text = if (running) "QR • ON" else "QR"
+        binding.btnHomeQr.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = running)
+        binding.btnHomeQr.setTextColor(if (running) activeTextColor else textPrimary)
+        binding.btnPhoneRemote.alpha = if (running) 1f else 0.85f
+        binding.btnPhoneRemote.contentDescription = if (running) "Phone Remote (Running)" else "Phone Remote"
     }
 
     private fun handlePhoneRemoteKey(keyName: String) {
@@ -2459,6 +2484,14 @@ class MainActivity : AppCompatActivity() {
             if (tab != null && !tab.isHome) {
                 resumeWebView(tab.webView)
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (phoneRemoteServer?.isRunning() == true) {
+            phoneRemoteServer?.stop()
+            updatePhoneRemoteIndicator()
         }
     }
 

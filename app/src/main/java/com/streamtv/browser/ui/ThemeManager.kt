@@ -77,7 +77,7 @@ class ThemeManager(context: Context) {
         GOOGLE("google", "Google", "https://www.google.com", "https://www.google.com/search?q="),
         YAHOO("yahoo", "Yahoo", "https://www.yahoo.com", "https://search.yahoo.com/search?p="),
         BING("bing", "Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
-        SAFARI("safari", "Safari", "https://www.google.com", "https://www.google.com/search?q=")
+        DUCKDUCKGO("duckduckgo", "DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q=")
     }
 
     private val appContext = context.applicationContext
@@ -111,6 +111,10 @@ class ThemeManager(context: Context) {
     var currentSearchEngine: SearchEngine
         get() {
             val id = prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.id)
+            if (id == "safari") {
+                prefs.edit().putString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.id).apply()
+                return SearchEngine.GOOGLE
+            }
             return SearchEngine.values().firstOrNull { it.id == id } ?: SearchEngine.GOOGLE
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.id).apply()

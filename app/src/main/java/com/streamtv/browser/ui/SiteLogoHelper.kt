@@ -10,6 +10,7 @@ import android.widget.ImageView
 import com.streamtv.browser.R
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Collections
 import java.util.concurrent.Executors
 
 /**
@@ -19,6 +20,7 @@ import java.util.concurrent.Executors
 object SiteLogoHelper {
 
     private val logoCache = LruCache<String, Bitmap>(128)
+    private val failedCache = Collections.synchronizedSet(HashSet<String>())
     private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -37,13 +39,18 @@ object SiteLogoHelper {
             imageView.setImageBitmap(cached)
             return
         }
+        if (failedCache.contains(cacheKey)) {
+            imageView.setImageResource(R.drawable.ic_logo_web)
+            return
+        }
 
         imageView.setImageResource(R.drawable.ic_logo_web)
+        val useHttp = url.startsWith("http://", ignoreCase = true)
         executor.execute {
             val bitmap = if (!preferredIconUrl.isNullOrBlank()) {
-                downloadBitmap(preferredIconUrl) ?: if (host.isNotBlank()) fetchSiteDefaultLogo(host) else null
+                downloadBitmap(preferredIconUrl) ?: if (host.isNotBlank()) fetchSiteDefaultLogo(host, useHttp) else null
             } else {
-                fetchSiteDefaultLogo(host)
+                fetchSiteDefaultLogo(host, useHttp)
             }
             if (bitmap != null) {
                 logoCache.put(cacheKey, bitmap)
@@ -52,6 +59,8 @@ object SiteLogoHelper {
                         imageView.setImageBitmap(bitmap)
                     }
                 }
+            } else {
+                failedCache.add(cacheKey)
             }
         }
     }
@@ -65,11 +74,12 @@ object SiteLogoHelper {
         }
     }
 
-    private fun fetchSiteDefaultLogo(host: String): Bitmap? {
+    private fun fetchSiteDefaultLogo(host: String, preferHttp: Boolean): Bitmap? {
+        val scheme = if (preferHttp) "http" else "https"
         val candidates = listOf(
-            "https://www.google.com/s2/favicons?domain=$host&sz=128",
-            "https://icons.duckduckgo.com/ip3/$host.ico",
-            "https://$host/favicon.ico"
+            "$scheme://$host/apple-touch-icon.png",
+            "$scheme://$host/apple-touch-icon-precomposed.png",
+            "$scheme://$host/favicon.ico"
         )
         for (candidate in candidates) {
             val bmp = downloadBitmap(candidate)

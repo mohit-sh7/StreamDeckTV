@@ -35,6 +35,8 @@ class PhoneRemoteServer(
     var port: Int = 8787
         private set
 
+    fun isRunning(): Boolean = running
+
     fun start(): String? {
         if (running) return getRemoteUrl()
         return try {
