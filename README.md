@@ -64,7 +64,3 @@ To sign all GitHub Releases with one fixed key (so updates install cleanly over 
 > Real Android TV screenshots have not been captured yet. Run on an Android TV device or emulator and capture with `adb exec-out screencap -p > docs/home.png`.
 
 ---
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
