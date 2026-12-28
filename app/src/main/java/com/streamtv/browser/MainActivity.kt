@@ -46,6 +46,7 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.streamtv.browser.browser.AdBlocker
+import com.streamtv.browser.browser.BrowserUrlPolicy
 import com.streamtv.browser.browser.SiteProfileManager
 import com.streamtv.browser.browser.TvWebViewFactory
 import com.streamtv.browser.browser.UrlHelper
@@ -58,6 +59,7 @@ import com.streamtv.browser.model.InstalledApp
 import com.streamtv.browser.player.NativePlayerActivity
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
+import com.streamtv.browser.remote.RemoteKeyMapper
 import com.streamtv.browser.tv.TvChannelHelper
 import com.streamtv.browser.ui.CircleSiteAdapter
 import com.streamtv.browser.ui.DesignPreviewAdapter
@@ -67,7 +69,6 @@ import com.streamtv.browser.ui.InstalledAppAdapter
 import com.streamtv.browser.ui.SiteLogoHelper
 import com.streamtv.browser.ui.TabsAdapter
 import com.streamtv.browser.ui.ThemeManager
-import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1560,8 +1561,13 @@ class MainActivity : AppCompatActivity() {
     private fun loadUrlInActiveTab(url: String) {
         hideWebErrorScreen()
         stopDotClock()
-        val profile = SiteProfileManager.resolveProfile(url)
-        val targetUrl = profile.redirectUrl ?: url
+        val safeUrl = if (BrowserUrlPolicy.isSafeWebUrl(url)) {
+            url
+        } else {
+            UrlHelper.normalizeInputToUrl(url, themeManager.currentSearchEngine.searchUrlPrefix)
+        }
+        val profile = SiteProfileManager.resolveProfile(safeUrl)
+        val targetUrl = profile.redirectUrl ?: safeUrl
 
         val tab = activeTab()
         tab.isHome = false
@@ -1988,17 +1994,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handlePhoneRemoteKey(keyName: String) {
-        val code = when (keyName) {
-            "UP" -> KeyEvent.KEYCODE_DPAD_UP
-            "DOWN" -> KeyEvent.KEYCODE_DPAD_DOWN
-            "LEFT" -> KeyEvent.KEYCODE_DPAD_LEFT
-            "RIGHT" -> KeyEvent.KEYCODE_DPAD_RIGHT
-            "OK" -> KeyEvent.KEYCODE_DPAD_CENTER
-            "BACK" -> KeyEvent.KEYCODE_BACK
-            "MENU" -> KeyEvent.KEYCODE_MENU
-            "PLAY_PAUSE" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-            else -> return
-        }
+        val code = RemoteKeyMapper.keyCode(keyName) ?: return
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }

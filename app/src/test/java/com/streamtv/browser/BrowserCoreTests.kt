@@ -1,15 +1,41 @@
 package com.streamtv.browser
 
 import com.streamtv.browser.browser.AdBlockRules
+import com.streamtv.browser.browser.BrowserUrlPolicy
 import com.streamtv.browser.browser.UrlHelper
 import com.streamtv.browser.extensions.ExtensionManager
 import com.streamtv.browser.player.StreamSniffer
+import com.streamtv.browser.remote.RemoteKeyMapper
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserCoreTests {
+
+    @Test
+    fun `phone remote maps supported TV keys and rejects unknown keys`() {
+        assertEquals(KeyEvent.KEYCODE_DPAD_UP, RemoteKeyMapper.keyCode("UP"))
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, RemoteKeyMapper.keyCode("OK"))
+        assertEquals(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, RemoteKeyMapper.keyCode("PLAY_PAUSE"))
+        assertEquals(null, RemoteKeyMapper.keyCode("UNKNOWN"))
+    }
+
+    @Test
+    fun `browser URL policy rejects unsafe schemes and normalizes web input`() {
+        val prefix = "https://www.google.com/search?q="
+        assertEquals("https://example.com", BrowserUrlPolicy.normalize("https://example.com", prefix))
+        assertEquals("https://example.com", BrowserUrlPolicy.normalize("example.com", prefix))
+        assertEquals("https://example.com/path", BrowserUrlPolicy.normalize("http://example.com/path", prefix))
+        assertEquals("localhost", BrowserUrlPolicy.normalize("localhost", prefix).substringAfter("https://"))
+        assertEquals("${prefix}android+tv", BrowserUrlPolicy.normalize("android tv", prefix))
+        assertEquals(prefix + "javascript%3Aalert%281%29", BrowserUrlPolicy.normalize("javascript:alert(1)", prefix))
+        assertTrue(BrowserUrlPolicy.isSafeWebUrl("https://example.com/path"))
+        assertFalse(BrowserUrlPolicy.isSafeWebUrl("javascript:alert(1)"))
+        assertFalse(BrowserUrlPolicy.isSafeWebUrl("file:///tmp/index.html"))
+        assertFalse(BrowserUrlPolicy.isSafeWebUrl("http://example.com"))
+    }
 
     @Test
     fun `extension pattern matches wildcard and subdomain URLs`() {

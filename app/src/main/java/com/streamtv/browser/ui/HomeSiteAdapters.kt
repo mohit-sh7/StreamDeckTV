@@ -78,64 +78,6 @@ class HeroCardAdapter(
 }
 
 /**
- * Horizontal "Your apps" row for sites installed via "Install as app".
- */
-class InstalledAppAdapter(
-    private var items: List<InstalledApp>,
-    private val themeManager: ThemeManager,
-    private val onClick: (InstalledApp) -> Unit,
-    private val onLongClick: (InstalledApp) -> Unit
-) : RecyclerView.Adapter<InstalledAppAdapter.VH>() {
-
-    class VH(view: View) : RecyclerView.ViewHolder(view) {
-        val ivSiteLogo: ImageView = view.findViewById(R.id.ivSiteLogo)
-        val tvSiteName: TextView = view.findViewById(R.id.tvSiteName)
-        val tvSiteDomain: TextView = view.findViewById(R.id.tvSiteDomain)
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val v = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_circle_site, parent, false)
-        return VH(v)
-    }
-
-    override fun onBindViewHolder(holder: VH, position: Int) {
-        val item = items[position]
-        val theme = themeManager.currentTheme
-        val density = holder.itemView.resources.displayMetrics.density
-        val typeface = themeManager.typefaceFor(theme)
-
-        holder.itemView.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
-        holder.tvSiteName.text = item.title
-        holder.tvSiteName.setTextColor(Color.parseColor(theme.textPrimaryHex))
-        holder.tvSiteName.typeface = typeface
-
-        holder.tvSiteDomain.text = "App • " + item.url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
-        holder.tvSiteDomain.setTextColor(Color.parseColor(theme.textSecondaryHex))
-        holder.tvSiteDomain.typeface = typeface
-
-        SiteLogoHelper.bindLogo(holder.ivSiteLogo, item.url, item.iconUrl)
-
-        holder.itemView.setOnClickListener { onClick(item) }
-        holder.itemView.setOnLongClickListener {
-            onLongClick(item)
-            true
-        }
-        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
-                .setDuration(130).start()
-        }
-    }
-
-    override fun getItemCount(): Int = items.size
-
-    fun update(newItems: List<InstalledApp>) {
-        items = newItems
-        notifyDataSetChanged()
-    }
-}
-
-/**
  * Horizontal site cards ("Your sites & bookmarks") styled by the active UiTheme, plus "+ Add site".
  */
 class CircleSiteAdapter(
@@ -236,6 +178,65 @@ class CircleSiteAdapter(
     override fun getItemCount(): Int = items.size + if (onAddClick != null) 1 else 0
 
     fun update(newItems: List<Bookmark>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
+}
+
+
+/**
+ * Horizontal "Your apps" row for sites installed via "Install as app".
+ */
+class InstalledAppAdapter(
+    private var items: List<InstalledApp>,
+    private val themeManager: ThemeManager,
+    private val onClick: (InstalledApp) -> Unit,
+    private val onLongClick: (InstalledApp) -> Unit
+) : RecyclerView.Adapter<InstalledAppAdapter.VH>() {
+
+    class VH(view: View) : RecyclerView.ViewHolder(view) {
+        val ivSiteLogo: ImageView = view.findViewById(R.id.ivSiteLogo)
+        val tvSiteName: TextView = view.findViewById(R.id.tvSiteName)
+        val tvSiteDomain: TextView = view.findViewById(R.id.tvSiteDomain)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val v = LayoutInflater.from(parent.context)
+            .inflate(R.layout.item_circle_site, parent, false)
+        return VH(v)
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val item = items[position]
+        val theme = themeManager.currentTheme
+        val density = holder.itemView.resources.displayMetrics.density
+        val typeface = themeManager.typefaceFor(theme)
+
+        holder.itemView.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
+        holder.tvSiteName.text = item.title
+        holder.tvSiteName.setTextColor(Color.parseColor(theme.textPrimaryHex))
+        holder.tvSiteName.typeface = typeface
+
+        holder.tvSiteDomain.text = "App • " + item.url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+        holder.tvSiteDomain.setTextColor(Color.parseColor(theme.textSecondaryHex))
+        holder.tvSiteDomain.typeface = typeface
+
+        SiteLogoHelper.bindLogo(holder.ivSiteLogo, item.url, item.iconUrl)
+
+        holder.itemView.setOnClickListener { onClick(item) }
+        holder.itemView.setOnLongClickListener {
+            onLongClick(item)
+            true
+        }
+        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
+            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
+                .setDuration(130).start()
+        }
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    fun update(newItems: List<InstalledApp>) {
         items = newItems
         notifyDataSetChanged()
     }
