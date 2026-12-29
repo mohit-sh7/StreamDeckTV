@@ -212,7 +212,7 @@ object SiteProfileManager {
 
     private val SPATIAL_NAV_JS = """
         var focusStyle = document.createElement('style');
-        focusStyle.textContent = ':root { --sdtv-accent: __ACCENT__; } .streamtv-focus { z-index: 9999 !important; } #sdtv-focus-ring { position: fixed; pointer-events: none; z-index: 2147483646; border: 3.5px solid var(--sdtv-accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--sdtv-accent) 26%, transparent), 0 8px 24px rgba(0,0,0,0.42); border-radius: 10px; transition: transform 0.1s ease, width 0.1s ease, height 0.1s ease, opacity 0.12s ease; will-change: transform; opacity: 0; } @media (prefers-reduced-motion: reduce) { #sdtv-focus-ring { transition: none; } }';
+        focusStyle.textContent = ':root { --sdtv-accent: __ACCENT__; } .streamtv-focus { z-index: 9999 !important; } #sdtv-focus-ring { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 2147483647; border: 3.5px solid var(--sdtv-accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--sdtv-accent) 26%, transparent), 0 8px 24px rgba(0,0,0,0.42); border-radius: 12px; transition: transform 0.1s ease, width 0.1s ease, height 0.1s ease, opacity 0.12s ease; will-change: transform; opacity: 0; } @media (prefers-reduced-motion: reduce) { #sdtv-focus-ring { transition: none; } }';
         (document.head || document.documentElement).appendChild(focusStyle);
 
         var ringEl = document.getElementById('sdtv-focus-ring');
@@ -309,7 +309,8 @@ object SiteProfileManager {
                 var d = dialogs[i];
                 if (!isVisibleBox(d)) continue;
                 var r = rectInTop(d);
-                if (r.width > 180 && r.height > 180 && (d.querySelector(focusableSelector) || d.shadowRoot)) {
+                // Treat visible dialogs immediately as active modal even during skeleton load
+                if (r.width > 180 && r.height > 180) {
                     return { root: d, isModal: true };
                 }
             }
@@ -318,14 +319,14 @@ object SiteProfileManager {
             var bestZ = 9;
             for (var j = fixedNodes.length - 1; j >= 0; j--) {
                 var n = fixedNodes[j];
-                if (n.id === 'sdtv-video-loader') continue;
+                if (n.id === 'sdtv-video-loader' || n.id === 'sdtv-focus-ring') continue;
                 var cs = window.getComputedStyle(n);
                 if (cs.position !== 'fixed') continue;
                 if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
                 var r2 = rectInTop(n);
                 var z = parseInt(cs.zIndex, 10);
                 if (isNaN(z)) z = 0;
-                if (z > bestZ && r2.width > window.innerWidth * 0.35 && r2.height > window.innerHeight * 0.35 && n.querySelector(focusableSelector)) {
+                if (z > bestZ && r2.width > window.innerWidth * 0.35 && r2.height > window.innerHeight * 0.35) {
                     bestZ = z;
                     bestModal = n;
                 }
@@ -359,7 +360,8 @@ object SiteProfileManager {
                 var cs = (el.ownerDocument.defaultView || window).getComputedStyle(el);
                 if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.pointerEvents === 'none') return false;
                 if (r.bottom < -200 || r.top > window.innerHeight + 400 || r.right < 0) return false;
-                return isNotCovered(el, r);
+                // Inside an active modal, gradient scrims / trailer videos may sit above CTAs
+                return scope.isModal ? true : isNotCovered(el, r);
             });
         }
 
@@ -375,26 +377,66 @@ object SiteProfileManager {
             return null;
         }
 
+        var hoverTimer = null;
+        var activeRail = null;
+
+        function findLeftRail(el) {
+            if (!el || !el.closest) return null;
+            var rail = el.closest('nav, aside');
+            if (rail) {
+                var rr = rail.getBoundingClientRect();
+                if (rr.left < 120 && rr.width < 280) return rail;
+            }
+            var r = rectInTop(el);
+            if (r.left < 100 && r.width < 120) {
+                return el.parentElement;
+            }
+            return null;
+        }
+
         function setFocus(el) {
+            if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
             if (currentEl) {
                 currentEl.classList.remove('streamtv-focus');
                 try { currentEl.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false })); } catch(e) {}
             }
+            var nextRail = findLeftRail(el);
+            if (activeRail && activeRail !== nextRail) {
+                try {
+                    activeRail.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+                    activeRail.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+                } catch(e) {}
+                activeRail = null;
+            }
             currentEl = el;
             if (currentEl) {
                 currentEl.classList.add('streamtv-focus');
-                try {
-                    currentEl.focus({ preventScroll: true });
-                    currentEl.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
-                    currentEl.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-                } catch(e) {}
-                try { currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch(e) {}
+                try { currentEl.focus({ preventScroll: true }); } catch(e) {}
+                // Center horizontal carousels so hover-expanded preview cards don't clip off-edge
+                try { currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); } catch(e) {}
                 try {
                     var key = currentEl.getAttribute('href') || currentEl.getAttribute('aria-label') || (currentEl.textContent || '').trim().slice(0, 40);
                     if (key) focusByUrl[location.href] = key;
                 } catch(e) {}
+                if (nextRail && nextRail !== activeRail) {
+                    activeRail = nextRail;
+                    try {
+                        activeRail.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+                        activeRail.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+                    } catch(e) {}
+                }
+                // Move visual focus ring instantly (0ms)
                 updateRing(currentEl);
-                setTimeout(function() { if (currentEl === el) updateRing(el); }, 180);
+                setTimeout(function() { if (currentEl === el) updateRing(el); }, 250);
+                // Debounce mouseenter/mouseover by 350ms to prevent trailer/portal storms during rapid scrolling
+                hoverTimer = setTimeout(function() {
+                    if (currentEl === el && el.ownerDocument && el.ownerDocument.contains(el)) {
+                        try {
+                            el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+                            el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+                        } catch(e) {}
+                    }
+                }, 350);
             } else {
                 updateRing(null);
             }
@@ -417,13 +459,24 @@ object SiteProfileManager {
             if (!currentEl || !currentEl.ownerDocument.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
                 var saved = focusByUrl[location.href];
                 var restored = null;
-                if (saved) {
+                if (scope.isModal) {
+                    // Prefer primary CTA (Watch / Play / Resume) over tiny × close button
+                    for (var m = 0; m < items.length; m++) {
+                        var lbl = ((items[m].getAttribute('aria-label') || '') + ' ' + (items[m].textContent || '')).trim();
+                        if (/\b(watch|play|resume|subscribe)\b/i.test(lbl)) { restored = items[m]; break; }
+                    }
+                } else if (saved) {
                     for (var i = 0; i < items.length; i++) {
                         var k = items[i].getAttribute('href') || items[i].getAttribute('aria-label') || (items[i].textContent || '').trim().slice(0, 40);
                         if (k === saved) { restored = items[i]; break; }
                     }
                 }
                 setFocus(restored || items[0]);
+                if (scope.isModal) {
+                    [150, 500, 1200, 2500].forEach(function(ms) {
+                        setTimeout(syncFocusToActiveScreen, ms);
+                    });
+                }
             } else {
                 updateRing(currentEl);
             }
