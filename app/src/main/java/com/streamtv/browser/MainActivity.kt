@@ -789,8 +789,10 @@ class MainActivity : AppCompatActivity() {
             binding.webErrorOverlay.visibility != View.VISIBLE
         ) {
             binding.homeContainer.post {
-                if (binding.homeContainer.visibility == View.VISIBLE && currentFocus == null) {
-                    binding.homeContainer.requestFocus()
+                if (binding.homeContainer.visibility == View.VISIBLE &&
+                    (currentFocus == null || currentFocus == binding.homeContainer || currentFocus == binding.homeScroll)
+                ) {
+                    homeRenderer.focusDefault()
                 }
             }
         }
@@ -2699,12 +2701,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Only route D-pad to active web mode when WebView itself has focus
+        // Route D-pad to active web mode when WebView has focus or focus fell off onto its container
         val currentFocusView = currentFocus
         val appWv = activeInstalledApp?.let { appWebViews[it.url] }
         val tab = tabs.getOrNull(activeTabIndex)
         val activeWv = appWv ?: if (tab != null && !tab.isHome) tab.webView else null
-        if (activeWv != null && currentFocusView == activeWv) {
+        val focusOnWeb = currentFocusView == activeWv ||
+            (currentFocusView == null || currentFocusView == binding.cursorLayout || currentFocusView == binding.webViewContainer) &&
+            binding.floatingToolbarWrap.visibility != View.VISIBLE
+        if (activeWv != null && focusOnWeb) {
+            if (currentFocusView != activeWv) {
+                activeWv.requestFocus()
+            }
             val wv = activeWv
             if (event.action == KeyEvent.ACTION_DOWN && wv != null) {
                 when (event.keyCode) {
