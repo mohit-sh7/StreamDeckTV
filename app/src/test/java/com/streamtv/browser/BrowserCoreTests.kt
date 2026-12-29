@@ -434,4 +434,12 @@ class BrowserCoreTests {
         assertEquals(".tray", sampleRecipe.rowsSelector)
         assertEquals(".card", sampleRecipe.cardSelector)
     }
+
+    @Test
+    fun `desktop user agent never advertises Android or mobile`() {
+        val ua = com.streamtv.browser.browser.TvWebViewFactory.DESKTOP_USER_AGENT
+        assertFalse(ua.contains("Android", ignoreCase = true))
+        assertFalse(ua.contains("Mobile", ignoreCase = true))
+        assertTrue(ua.contains("X11; Linux x86_64"))
+    }
 }
