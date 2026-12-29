@@ -67,6 +67,7 @@ import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
 import com.streamtv.browser.remote.RemoteTheme
 import com.streamtv.browser.tv.TvChannelHelper
+import com.streamtv.browser.ui.AppOpeningSplash
 import com.streamtv.browser.ui.DesignPreviewAdapter
 import com.streamtv.browser.ui.FocusRingView
 import com.streamtv.browser.ui.HomeActions
@@ -243,6 +244,8 @@ class MainActivity : AppCompatActivity() {
             }
             if (!themeManager.onboardingCompleted) {
                 showOnboardingTour()
+            } else if (savedInstanceState == null) {
+                AppOpeningSplash.showIfEligible(this, binding.root)
             }
         }
 
