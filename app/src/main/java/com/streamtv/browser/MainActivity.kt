@@ -779,6 +779,8 @@ class MainActivity : AppCompatActivity() {
     private var okKeyController: DoublePressFullscreenHelper.OkKeyController? = null
     @Volatile
     private var cachedVideoPlaying = false
+    private var lastPromptedVideoUrl: String? = null
+    private var fullscreenPromptShowing = false
     private val videoPollRunnable = object : Runnable {
         override fun run() {
             val wv = currentVisibleWebView()
@@ -790,6 +792,19 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
+                    // Item 3: Ask "Watch in full screen?" once per playing video (ignore previews/ads)
+                    if (playing && customVideoView == null && !fullscreenPromptShowing &&
+                        binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
+                        binding.designPickerOverlay.visibility != View.VISIBLE &&
+                        binding.readerOverlay.visibility != View.VISIBLE &&
+                        binding.onboardingOverlay.visibility != View.VISIBLE
+                    ) {
+                        val key = wv.url ?: ""
+                        if (key.isNotBlank() && key != lastPromptedVideoUrl) {
+                            lastPromptedVideoUrl = key
+                            showWatchFullscreenPrompt(wv)
+                        }
+                    }
                 }
             } else {
                 cachedVideoPlaying = false
@@ -799,6 +814,24 @@ class MainActivity : AppCompatActivity() {
             }
             toolbarHandler.postDelayed(this, 1000L)
         }
+    }
+
+    private fun showWatchFullscreenPrompt(wv: WebView) {
+        if (isFinishing || isDestroyed) return
+        fullscreenPromptShowing = true
+        val dialog = themedDialogBuilder()
+            .setTitle("Watch in full screen?")
+            .setMessage("Expand this video to fill the TV screen.")
+            .setPositiveButton("Yes") { _, _ ->
+                DoublePressFullscreenHelper.toggleFullscreen(wv)
+            }
+            .setNegativeButton("No", null)
+            .create()
+        dialog.setOnDismissListener { fullscreenPromptShowing = false }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus()
+        }
+        dialog.show()
     }
 
     private fun performSpatialTapOn(wv: WebView) {
@@ -1193,6 +1226,7 @@ class MainActivity : AppCompatActivity() {
             .create()
         dialog.setOnShowListener {
             val maxW = dp(640)
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             dialog.window?.setLayout(
                 minOf(maxW, (resources.displayMetrics.widthPixels * 0.90f).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2469,6 +2503,7 @@ class MainActivity : AppCompatActivity() {
             .create()
         dialog.setOnShowListener {
             val maxW = dp(640)
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             dialog.window?.setLayout(
                 minOf(maxW, (resources.displayMetrics.widthPixels * 0.90f).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2986,6 +3021,7 @@ class MainActivity : AppCompatActivity() {
             .create()
         dialog.setOnShowListener {
             val maxW = dp(640)
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             dialog.window?.setLayout(
                 minOf(maxW, (resources.displayMetrics.widthPixels * 0.90f).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3154,6 +3190,34 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Item 4: D-pad controls directly operate fullscreen video player
+        if (customVideoView != null && event.action == KeyEvent.ACTION_DOWN) {
+            val wv = currentVisibleWebView()
+            val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    wv?.let { SiteProfileManager.dispatchMediaSeek(it, -10) }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    wv?.let { SiteProfileManager.dispatchMediaSeek(it, 10) }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (event.repeatCount == 0) wv?.let { SiteProfileManager.dispatchPlayPause(it) }
+                    return true
+                }
+            }
+        }
+
         // Route D-pad to active web mode when WebView has focus or focus fell off onto its container
         val currentFocusView = currentFocus
         val appWv = activeInstalledApp?.let { appWebViews[it.url] }
@@ -3290,13 +3354,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun tryCloseActiveSitePopup(wv: WebView, onResult: (Boolean) -> Unit) {
+        val js = """
+            (function(){
+              var d = document.querySelector('[role="dialog"], [aria-modal="true"]');
+              if (!d) return false;
+              var btn = d.querySelector('button[aria-label*="close" i], button[aria-label*="dismiss" i], [data-testid*="close" i], .close-btn');
+              if (btn) { btn.click(); return true; }
+              document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+              return true;
+            })();
+        """.trimIndent()
+        wv.evaluateJavascript(js) { res -> onResult(res == "true") }
+    }
+
     private fun handleBackPress() {
         okKeyController?.cancelPending()
+        // a. Close browser's own overlay or dialog
         if (voiceSearchPanel?.isShowing == true) {
             voiceSearchPanel?.cancel()
             return
         }
-        // 1. Close open dialog/overlay/toolbar or fullscreen video
         if (binding.readerOverlay.visibility == View.VISIBLE) {
             closeTvReaderMode()
             return
@@ -3318,16 +3396,31 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        if (customVideoView != null) {
-            activeCustomViewChromeClient?.onHideCustomView()
-            return
-        }
         if (binding.floatingToolbarWrap.visibility == View.VISIBLE) {
             hideFloatingToolbar()
             return
         }
 
-        // 2. Close page popup
+        // b. Close active site pop-up (even over full-screen video)
+        val curWv = currentVisibleWebView()
+        if (curWv != null) {
+            tryCloseActiveSitePopup(curWv) { closed ->
+                if (closed) return@tryCloseActiveSitePopup
+                runOnUiThread { handleBackAfterPopupCheck() }
+            }
+            return
+        }
+        handleBackAfterPopupCheck()
+    }
+
+    private fun handleBackAfterPopupCheck() {
+        // c. Exit full screen, staying on same page & video position
+        if (customVideoView != null) {
+            activeCustomViewChromeClient?.onHideCustomView()
+            return
+        }
+
+        // d. Go to previous page (skipping redirect loops)
         val app = activeInstalledApp
         if (app != null) {
             val popup = appPopupWebView
@@ -3337,12 +3430,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
-            // 3. Go back one page (skipping redirect loops)
             val wv = appWebViews[app.url]
             if (wv != null && goBackSkippingRedirectLoop(wv)) {
                 return
             }
-            // 4. Ask to leave installed app
             confirmExitApp(app)
             return
         }
@@ -3356,7 +3447,6 @@ class MainActivity : AppCompatActivity() {
             showHomeInActiveTab()
             return
         }
-        // 4. Ask to leave StreamDeckTV
         showExitConfirmDialog(
             title = "Do you want to leave?",
             message = "Exit StreamDeckTV?",

@@ -651,6 +651,7 @@ class TvShieldsDialog(
         closeBtn.setOnClickListener { dialog.dismiss() }
         dialog.setOnShowListener {
             val maxW = dp(680)
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             dialog.window?.setLayout(
                 minOf(maxW, (context.resources.displayMetrics.widthPixels * 0.92f).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT
