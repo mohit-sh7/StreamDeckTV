@@ -11,8 +11,8 @@ android {
         applicationId = "com.streamtv.browser"
         minSdk = 24
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.6.7"
+        versionCode = 18
+        versionName = "1.6.8"
     }
 
     signingConfigs {
@@ -70,6 +70,7 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
 
     // Native HLS / DASH video player (Media3 ExoPlayer)
     implementation("androidx.media3:media3-exoplayer:1.5.1")

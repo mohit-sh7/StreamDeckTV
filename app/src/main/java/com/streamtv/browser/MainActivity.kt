@@ -80,6 +80,7 @@ import com.streamtv.browser.ui.TabsAdapter
 import com.streamtv.browser.ui.ThemeManager
 import com.streamtv.browser.ui.ToolbarStyle
 import com.streamtv.browser.ui.TvReader
+import com.streamtv.browser.ui.VoiceSearchPanel
 import com.streamtv.browser.update.AppUpdater
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -172,6 +173,18 @@ class MainActivity : AppCompatActivity() {
             if (!query.isNullOrEmpty()) {
                 loadUrlInActiveTab(normalizeInputToUrl(query))
             }
+        }
+    }
+
+    private var voiceSearchPanel: VoiceSearchPanel? = null
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showNativeVoicePanel()
+        } else {
+            launchSystemVoiceOrKeyboardFallback()
         }
     }
 
@@ -2182,6 +2195,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchVoiceSearch() {
+        val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            showNativeVoicePanel()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun showNativeVoicePanel() {
+        captureFocusBeforeOverlay()
+        setBackgroundFocusBlocked(true)
+        val panel = voiceSearchPanel ?: VoiceSearchPanel(
+            activity = this,
+            host = binding.root,
+            onQuerySubmitted = { query ->
+                setBackgroundFocusBlocked(false)
+                previousFocusView = null
+                loadUrlInActiveTab(normalizeInputToUrl(query))
+            },
+            onFallbackSystemOrKeyboard = {
+                setBackgroundFocusBlocked(false)
+                launchSystemVoiceOrKeyboardFallback()
+            },
+            onDismissed = {
+                setBackgroundFocusBlocked(false)
+                restoreFocusAfterOverlay()
+            }
+        ).also { voiceSearchPanel = it }
+        panel.show()
+    }
+
+    private fun launchSystemVoiceOrKeyboardFallback() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak URL or search query")
@@ -2189,7 +2235,8 @@ class MainActivity : AppCompatActivity() {
         try {
             voiceSearchLauncher.launch(intent)
         } catch (_: Exception) {
-            Toast.makeText(this, "Voice search service not available on this device", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Voice search unavailable — opening keyboard", Toast.LENGTH_SHORT).show()
+            showFloatingToolbar(focusSearch = true)
         }
     }
 
@@ -3227,6 +3274,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleBackPress() {
         okKeyController?.cancelPending()
+        if (voiceSearchPanel?.isShowing == true) {
+            voiceSearchPanel?.cancel()
+            return
+        }
         // 1. Close open dialog/overlay/toolbar or fullscreen video
         if (binding.readerOverlay.visibility == View.VISIBLE) {
             closeTvReaderMode()
@@ -3303,6 +3354,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         okKeyController?.cancelPending()
+        voiceSearchPanel?.cancel()
         toolbarHandler.removeCallbacks(videoPollRunnable)
         stopClock()
         pauseActiveWebMedia()
