@@ -66,6 +66,7 @@ import com.streamtv.browser.remote.RemoteKeyMapper
 import com.streamtv.browser.tv.TvChannelHelper
 import com.streamtv.browser.ui.CircleSiteAdapter
 import com.streamtv.browser.ui.DesignPreviewAdapter
+import com.streamtv.browser.ui.FocusRingView
 import com.streamtv.browser.ui.HeroCardAdapter
 import com.streamtv.browser.ui.HistoryAdapter
 import com.streamtv.browser.ui.InstalledAppAdapter
@@ -138,7 +139,7 @@ class MainActivity : AppCompatActivity() {
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
-    private var currentInputMode = SiteProfileManager.InputMode.CURSOR
+    private var currentInputMode = SiteProfileManager.InputMode.SPATIAL_DPAD
 
     private var customVideoView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -177,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         extensionManager = ExtensionManager(this)
         themeManager = ThemeManager(this)
 
+        attachFocusRing(window)
         setupToolbar()
         setupHomeGrid()
         setupCursorLayout()
@@ -460,8 +462,9 @@ class MainActivity : AppCompatActivity() {
         binding.floatingToolbarWrap.animate().cancel()
         if (binding.floatingToolbarWrap.visibility != View.VISIBLE) {
             binding.floatingToolbarWrap.visibility = View.VISIBLE
-            binding.floatingToolbarWrap.translationY = -48f
-            binding.floatingToolbarWrap.alpha = 0f
+            val still = FocusRingView.reducedMotion(this)
+            binding.floatingToolbarWrap.translationY = if (still) 0f else -48f
+            binding.floatingToolbarWrap.alpha = if (still) 1f else 0f
             binding.floatingToolbarWrap.animate()
                 .translationY(0f)
                 .alpha(1f)
@@ -534,7 +537,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-                .show()
+                .showTv()
         }
 
         installedAppAdapter = InstalledAppAdapter(
@@ -697,7 +700,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Added $title", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .showTv()
     }
 
     private fun updateHeroSection(bookmark: Bookmark?) {
@@ -721,6 +724,9 @@ class MainActivity : AppCompatActivity() {
         val textPrimary = Color.parseColor(theme.textPrimaryHex)
         val textSecondary = Color.parseColor(theme.textSecondaryHex)
         val typeface = themeManager.typefaceFor(theme)
+
+        attachFocusRing(window)
+        SiteProfileManager.focusAccentHex = theme.accentHex
 
         binding.homeContainer.background = themeManager.createBackgroundDrawable(theme, density)
         binding.tvBrandWordmark.setTextColor(textPrimary)
@@ -887,6 +893,22 @@ class MainActivity : AppCompatActivity() {
                 binding.homeScrim.visibility = View.GONE
             }
         }
+    }
+
+    private fun attachFocusRing(target: android.view.Window) {
+        val theme = themeManager.currentTheme
+        FocusRingView.attach(target, Color.parseColor(theme.accentHex), theme.cornerDp)
+    }
+
+    /** Shows a dialog with the TV focus ring, optionally focusing one of its buttons first. */
+    private fun AlertDialog.Builder.showTv(focusButton: Int? = null): AlertDialog {
+        val dialog = create()
+        dialog.setOnShowListener {
+            dialog.window?.let { attachFocusRing(it) }
+            focusButton?.let { dialog.getButton(it)?.requestFocus() }
+        }
+        dialog.show()
+        return dialog
     }
 
     private fun themedDialogBuilder(): AlertDialog.Builder {
@@ -1101,7 +1123,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Wallpaper: ${presets[which].label}", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Back", null)
-            .show()
+            .showTv()
     }
 
     private fun showOnboardingTour() {
@@ -1414,7 +1436,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            .show()
+            .showTv()
     }
 
     private fun injectVideoLoadingOverlay(view: WebView) {
@@ -1889,7 +1911,7 @@ class MainActivity : AppCompatActivity() {
                                     request.grant(drmGranted)
                                 }
                                 .setOnCancelListener { request.deny() }
-                                .show()
+                                .showTv()
                         }
                     }
                 }
@@ -2041,7 +2063,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Download") { _, _ ->
                 startDownloadNow(url, userAgent, contentDisposition, mimeType, fileName)
             }
-            .show()
+            .showTv()
     }
 
     private fun startDownloadNow(
@@ -2141,7 +2163,7 @@ class MainActivity : AppCompatActivity() {
                 phoneRemoteServer?.stop()
                 updatePhoneRemoteIndicator()
             }
-            .show()
+            .showTv()
     }
 
     private fun updatePhoneRemoteIndicator() {
@@ -2413,7 +2435,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
-                    .show()
+                    .showTv()
             }
         )
 
@@ -2428,7 +2450,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Cancel", null)
-                .show()
+                .showTv()
         }
 
         binding.rvPanelItems.layoutManager = GridLayoutManager(this, 2)
@@ -2459,10 +2481,10 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Imported $count rules", Toast.LENGTH_SHORT).show()
                     }
                     .setNegativeButton("Cancel", null)
-                    .show()
+                    .showTv()
             }
             .setNegativeButton("Close", null)
-            .show()
+            .showTv()
     }
 
     private fun showExtensionsDialog() {
@@ -2530,6 +2552,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         populate()
+        dialog.setOnShowListener { dialog.window?.let { attachFocusRing(it) } }
         dialog.show()
     }
 
@@ -2571,7 +2594,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .showTv()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -2762,16 +2785,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showExitConfirmDialog(title: String, message: String, onLeave: () -> Unit) {
-        val dialog = themedDialogBuilder()
+        themedDialogBuilder()
             .setTitle(title)
             .setMessage(message)
             .setNegativeButton("Stay", null)
             .setPositiveButton("Leave") { _, _ -> onLeave() }
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
-        }
-        dialog.show()
+            .showTv(focusButton = AlertDialog.BUTTON_NEGATIVE)
     }
 
     private fun confirmExitApp(app: InstalledApp) {

@@ -146,12 +146,7 @@ class CircleSiteAdapter(
         holder.itemView.setOnLongClickListener {
             onLongClick(item)
             true
-        }
-        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
-                .setDuration(130).start()
-        }
-    }
+        }    }
 
     private fun createAddCardDrawable(theme: ThemeManager.UiTheme, density: Float): StateListDrawable {
         val radiusPx = theme.cornerDp * density
@@ -227,12 +222,7 @@ class InstalledAppAdapter(
         holder.itemView.setOnLongClickListener {
             onLongClick(item)
             true
-        }
-        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
-                .setDuration(130).start()
-        }
-    }
+        }    }
 
     override fun getItemCount(): Int = items.size
 

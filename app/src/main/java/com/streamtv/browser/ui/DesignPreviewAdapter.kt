@@ -126,12 +126,7 @@ class DesignPreviewAdapter(
         holder.tvDesignName.setTextColor(Color.parseColor(activeTheme.textPrimaryHex))
         holder.tvDesignActive.visibility = if (isSelected) View.VISIBLE else View.GONE
 
-        holder.itemView.setOnClickListener { onSelect(item) }
-        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
-                .setDuration(120).start()
-        }
-    }
+        holder.itemView.setOnClickListener { onSelect(item) }    }
 
     override fun getItemCount(): Int = items.size
 }
