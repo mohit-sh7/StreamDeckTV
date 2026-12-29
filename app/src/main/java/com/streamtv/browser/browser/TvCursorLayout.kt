@@ -157,6 +157,33 @@ class TvCursorLayout @JvmOverloads constructor(
         return true
     }
 
+    /** Phone touchpad input. */
+    fun moveFromRemote(dx: Float, dy: Float) {
+        if (!cursorEnabled || !hasVisibleWebView()) return
+        val limit = width.toFloat()
+        moveCursorBy(dx.coerceIn(-limit, limit), dy.coerceIn(-limit, limit))
+    }
+
+    fun clickFromRemote() {
+        if (cursorEnabled && hasVisibleWebView()) dispatchClickAtCursor()
+    }
+
+    fun longPressFromRemote() {
+        if (!cursorEnabled || !hasVisibleWebView()) return
+        val webView = targetWebViewProvider?.invoke() ?: return
+        val downTime = SystemClock.uptimeMillis()
+        val x = cursorX
+        val y = cursorY
+        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
+        webView.dispatchTouchEvent(down)
+        down.recycle()
+        handler.postDelayed({
+            val up = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0)
+            webView.dispatchTouchEvent(up)
+            up.recycle()
+        }, 700L)
+    }
+
     private fun hasVisibleWebView(): Boolean {
         val wv = targetWebViewProvider?.invoke() ?: return false
         return wv.visibility == View.VISIBLE

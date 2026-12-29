@@ -61,6 +61,7 @@ import com.streamtv.browser.player.PlayerHeaderPolicy
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
+import com.streamtv.browser.remote.RemoteTheme
 import com.streamtv.browser.tv.TvChannelHelper
 import com.streamtv.browser.ui.DesignPreviewAdapter
 import com.streamtv.browser.ui.FocusRingView
@@ -79,6 +80,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -138,6 +141,7 @@ class MainActivity : AppCompatActivity() {
     private var activeTabIndex = 0
     private var currentInputMode = SiteProfileManager.InputMode.SPATIAL_DPAD
 
+    private var preferCursor = false
     private var customVideoView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var activeCustomViewChromeClient: WebChromeClient? = null
@@ -384,12 +388,7 @@ class MainActivity : AppCompatActivity() {
             installCurrentPageAsApp()
         }
         binding.btnCursorMode.setOnClickListener {
-            currentInputMode = when (currentInputMode) {
-                SiteProfileManager.InputMode.CURSOR -> SiteProfileManager.InputMode.SPATIAL_DPAD
-                SiteProfileManager.InputMode.SPATIAL_DPAD -> SiteProfileManager.InputMode.NATIVE_DPAD
-                SiteProfileManager.InputMode.NATIVE_DPAD -> SiteProfileManager.InputMode.CURSOR
-            }
-            applyInputMode(currentInputMode)
+            cycleInputMode()
         }
         binding.btnTvMode.setOnClickListener {
             hideFloatingToolbar()
@@ -1451,7 +1450,28 @@ class MainActivity : AppCompatActivity() {
         saveTabsState()
     }
 
-    private fun applyInputMode(mode: SiteProfileManager.InputMode) {
+    private fun cycleInputMode() {
+        setUserInputMode(
+            when (currentInputMode) {
+                SiteProfileManager.InputMode.CURSOR -> SiteProfileManager.InputMode.SPATIAL_DPAD
+                SiteProfileManager.InputMode.SPATIAL_DPAD -> SiteProfileManager.InputMode.NATIVE_DPAD
+                SiteProfileManager.InputMode.NATIVE_DPAD -> SiteProfileManager.InputMode.CURSOR
+            }
+        )
+    }
+
+    /** A mode the viewer picked. Cursor stays on across pages until they switch back. */
+    private fun setUserInputMode(mode: SiteProfileManager.InputMode) {
+        preferCursor = mode == SiteProfileManager.InputMode.CURSOR
+        applyInputMode(mode)
+    }
+
+    private fun applyInputMode(requested: SiteProfileManager.InputMode) {
+        val mode = if (preferCursor && requested == SiteProfileManager.InputMode.SPATIAL_DPAD) {
+            SiteProfileManager.InputMode.CURSOR
+        } else {
+            requested
+        }
         currentInputMode = mode
         binding.cursorLayout.cursorEnabled = (mode == SiteProfileManager.InputMode.CURSOR)
         val label = when (mode) {
@@ -1957,6 +1977,7 @@ class MainActivity : AppCompatActivity() {
     private fun showPhoneRemoteDialog() {
         if (phoneRemoteServer == null) {
             phoneRemoteServer = PhoneRemoteServer(
+                pageTemplate = assets.open("remote.html").bufferedReader().use { it.readText() },
                 onUrlReceived = { urlInput ->
                     runOnUiThread {
                         exitAppModeIfActive()
@@ -1969,7 +1990,11 @@ class MainActivity : AppCompatActivity() {
                 onCommandReceived = { action, value ->
                     runOnUiThread { handlePhoneRemoteCommand(action, value) }
                 },
-                stateProvider = { buildPhoneRemoteStateJson() }
+                stateProvider = {
+                    val task = FutureTask { buildPhoneRemoteStateJson() }
+                    runOnUiThread(task)
+                    task.get(2, TimeUnit.SECONDS)
+                }
             )
         }
         val remoteUrl = phoneRemoteServer?.start()
@@ -2092,13 +2117,22 @@ class MainActivity : AppCompatActivity() {
                 if (binding.homeContainer.visibility == View.VISIBLE) renderHome()
             }
             "zoom" -> adjustCurrentSiteZoom(value)
-            "cycle_input" -> {
-                currentInputMode = when (currentInputMode) {
-                    SiteProfileManager.InputMode.CURSOR -> SiteProfileManager.InputMode.SPATIAL_DPAD
-                    SiteProfileManager.InputMode.SPATIAL_DPAD -> SiteProfileManager.InputMode.NATIVE_DPAD
-                    SiteProfileManager.InputMode.NATIVE_DPAD -> SiteProfileManager.InputMode.CURSOR
+            "cycle_input" -> cycleInputMode()
+            "set_input" -> setUserInputMode(
+                if (value == SiteProfileManager.InputMode.CURSOR.name) {
+                    SiteProfileManager.InputMode.CURSOR
+                } else {
+                    SiteProfileManager.InputMode.SPATIAL_DPAD
                 }
-                applyInputMode(currentInputMode)
+            )
+            "pointer_move" -> {
+                val parts = value.split(",").mapNotNull { it.toFloatOrNull() }
+                if (parts.size == 2) binding.cursorLayout.moveFromRemote(parts[0], parts[1])
+            }
+            "pointer_click" -> binding.cursorLayout.clickFromRemote()
+            "pointer_long" -> binding.cursorLayout.longPressFromRemote()
+            "pointer_scroll" -> value.toIntOrNull()?.let {
+                currentVisibleWebView()?.evaluateJavascript("window.scrollBy(0,${it.coerceIn(-2000, 2000)})", null)
             }
             "toggle_ext" -> {
                 if (value.isNotBlank()) extensionManager.toggleExtension(value)
@@ -2120,12 +2154,16 @@ class MainActivity : AppCompatActivity() {
             put("theme", org.json.JSONObject().apply {
                 put("id", theme.id)
                 put("bg", theme.bgHex)
-                put("surface", if (theme.surfaceHex.length == 9) "#2A" + theme.surfaceHex.substring(3) else theme.surfaceHex)
-                put("border", theme.borderHex)
+                put("surface", RemoteTheme.css(theme.surfaceHex))
+                put("border", RemoteTheme.css(theme.borderHex))
                 put("accent", theme.accentHex)
+                put("on", theme.activeTextHex)
                 put("text", theme.textPrimaryHex)
                 put("text2", theme.textSecondaryHex)
                 put("corner", theme.cornerDp.toInt())
+                put("borderWidth", theme.borderWidthDp.toInt())
+                put("font", RemoteTheme.font(theme))
+                put("backgroundImage", RemoteTheme.backgroundImage(theme))
             })
             put("tabs", org.json.JSONArray().apply {
                 tabs.forEachIndexed { idx, t ->
@@ -2150,6 +2188,7 @@ class MainActivity : AppCompatActivity() {
                         put("id", x.id)
                         put("label", x.label)
                         put("accent", x.accentHex)
+                        put("bg", x.bgHex)
                         put("active", x == theme)
                     })
                 }

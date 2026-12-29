@@ -9,6 +9,7 @@ import com.streamtv.browser.player.PlayerHeaderPolicy
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
+import com.streamtv.browser.remote.RemoteTheme
 import com.streamtv.browser.ui.HomeLayout
 import com.streamtv.browser.ui.SiteIconParser
 import com.streamtv.browser.ui.ThemeManager
@@ -237,6 +238,14 @@ class BrowserCoreTests {
             listOf("https://example.com/favicon.ico"),
             SiteIconParser.candidates(emptyList(), null, "https://example.com")
         )
+    }
+
+    @Test
+    fun `phone remote mirrors theme colours and the glass background`() {
+        assertEquals("rgba(255,255,255,0.12)", RemoteTheme.css(ThemeManager.UiTheme.GLASS.surfaceHex))
+        assertEquals("#142A3C", RemoteTheme.css("#142A3C"))
+        assertTrue(RemoteTheme.backgroundImage(ThemeManager.UiTheme.GLASS).contains("circle at 18% 32%"))
+        assertEquals("#0E1320", ThemeManager.UiTheme.GLASS.bgHex)
     }
 
     @Test
