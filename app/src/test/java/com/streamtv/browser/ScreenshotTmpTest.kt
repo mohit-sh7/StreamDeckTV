@@ -34,7 +34,7 @@ class ScreenshotTmpTest {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
         val dir = File("build/screens").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name.jpg").outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }
     }
 
     private fun launch(theme: ThemeManager.UiTheme): MainActivity {
@@ -50,7 +50,7 @@ class ScreenshotTmpTest {
     fun screens() {
         ThemeManager.UiTheme.values().forEach { theme ->
             val a = launch(theme)
-            println("${theme.id} focus=${a.currentFocus?.tag}")
+            File("build/screens").mkdirs(); File("build/screens/focus.txt").appendText("${theme.id}=${a.currentFocus?.tag}\n")
             shot(a, "home_${theme.id}")
             a.finish()
         }
