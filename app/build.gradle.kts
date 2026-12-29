@@ -11,8 +11,8 @@ android {
         applicationId = "com.streamtv.browser"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.5.0"
+        versionCode = 10
+        versionName = "1.6.0"
     }
 
     signingConfigs {
@@ -50,7 +50,12 @@ android {
         jvmTarget = "17"
     }
 
-    testOptions { unitTests { isIncludeAndroidResources = true } }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { it.maxHeapSize = "2048m" }
+        }
+    }
 
     buildFeatures {
         viewBinding = true

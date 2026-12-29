@@ -1,0 +1,9 @@
+{
+  "host": "hotstar.com",
+  "version": 1,
+  "rowsSelector": "[data-testid*='tray'], section[class*='tray' i], div[class*='tray-container' i]",
+  "titleSelector": "h2, h3, [data-testid*='tray-title']",
+  "cardSelector": "article, a[href*='/shows/'], a[href*='/movies/'], a[href*='/sports/'], [data-testid*='card']",
+  "cardTitleSelector": "h3, p, span[class*='title' i]",
+  "imageSelector": "img"
+}

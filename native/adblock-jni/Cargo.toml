@@ -1,0 +1,21 @@
+[package]
+name = "streamdeck_adblock_jni"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+
+[lib]
+name = "streamdeck_adblock"
+crate-type = ["cdylib"]
+
+[dependencies]
+# brave/adblock-rust v0.13.9 (MPL-2.0)
+adblock = { version = "0.13.9", default-features = false, features = ["embedded-domain-resolver"] }
+jni = "0.21"
+once_cell = "1.19"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
