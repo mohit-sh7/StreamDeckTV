@@ -20,7 +20,7 @@ import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-notouch-keyshidden-dpad-mdpi")
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class ScreenshotTmpTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
