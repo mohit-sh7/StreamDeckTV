@@ -124,6 +124,17 @@ object SiteProfileManager {
         val profile = resolveProfile(url)
         if (profile.inputMode == InputMode.CURSOR) return
 
+        if (profile.inputMode == InputMode.NATIVE_DPAD) {
+            // Phase 2: Run NO spatial scripts or MutationObservers on NATIVE_DPAD sites
+            if (profile.extraCss.isNotBlank()) {
+                val cssQuoted = org.json.JSONObject.quote(profile.extraCss)
+                webView.evaluateJavascript(
+                    "(function(){if(document.getElementById('sdtv-native-css'))return;var s=document.createElement('style');s.id='sdtv-native-css';s.textContent=$cssQuoted;(document.head||document.documentElement).appendChild(s);})();",
+                    null
+                )
+            }
+            return
+        }
         val sb = StringBuilder()
         sb.append("(function(){")
         sb.append("try{document.documentElement.style.setProperty('--sdtv-accent',")
@@ -212,7 +223,7 @@ object SiteProfileManager {
 
     private val SPATIAL_NAV_JS = """
         var focusStyle = document.createElement('style');
-        focusStyle.textContent = ':root { --sdtv-accent: __ACCENT__; } .streamtv-focus { z-index: 9999 !important; } #sdtv-focus-ring { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 2147483647; border: 3.5px solid var(--sdtv-accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--sdtv-accent) 26%, transparent), 0 8px 24px rgba(0,0,0,0.42); border-radius: 12px; transition: transform 0.1s ease, width 0.1s ease, height 0.1s ease, opacity 0.12s ease; will-change: transform; opacity: 0; } @media (prefers-reduced-motion: reduce) { #sdtv-focus-ring { transition: none; } }';
+        focusStyle.textContent = ':root { --sdtv-accent: __ACCENT__; } html.sdtv-ring-active .streamtv-focus { outline: none !important; } .streamtv-focus { z-index: 9999 !important; } #sdtv-focus-ring { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 2147483647; border: 3.5px solid var(--sdtv-accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--sdtv-accent) 26%, transparent), 0 8px 24px rgba(0,0,0,0.42); border-radius: 12px; transition: transform 0.1s ease, width 0.1s ease, height 0.1s ease, opacity 0.12s ease; will-change: transform; opacity: 0; } @media (prefers-reduced-motion: reduce) { #sdtv-focus-ring { transition: none; } }';
         (document.head || document.documentElement).appendChild(focusStyle);
 
         var ringEl = document.getElementById('sdtv-focus-ring');
@@ -226,24 +237,31 @@ object SiteProfileManager {
             if (!ringEl) return;
             if (!el || !el.ownerDocument || !el.ownerDocument.contains(el)) {
                 ringEl.style.opacity = '0';
+                document.documentElement.classList.remove('sdtv-ring-active');
                 return;
             }
             var r = rectInTop(el);
             if (r.width < 8 || r.height < 8) {
                 ringEl.style.opacity = '0';
+                document.documentElement.classList.remove('sdtv-ring-active');
                 return;
             }
             ringEl.style.transform = 'translate3d(' + Math.round(r.left - 3) + 'px,' + Math.round(r.top - 3) + 'px,0)';
             ringEl.style.width = Math.round(r.width + 6) + 'px';
             ringEl.style.height = Math.round(r.height + 6) + 'px';
             ringEl.style.opacity = '1';
+            document.documentElement.classList.add('sdtv-ring-active');
         }
 
         var currentEl = null;
         var lastNonModalEl = null;
         var wasInModal = false;
+        var modalOpenedAt = 0;
         var lastHorizontalX = null;
         var focusByUrl = {};
+        var cachedFocusables = null;
+        var cachedScopeRoot = null;
+        function invalidateCache() { cachedFocusables = null; }
 
         var focusableSelector = 'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [data-testid*="card"], [data-testid*="season"], [data-testid*="episode"], [data-testid*="button"], [onclick], [tabindex]:not([tabindex="-1"]), input, select, textarea, video';
 
@@ -349,10 +367,13 @@ object SiteProfileManager {
 
         function getFocusables() {
             var scope = getActiveScope();
+            if (cachedFocusables && cachedScopeRoot === scope.root) {
+                return cachedFocusables;
+            }
             var list = [];
             var seen = new Set();
             collectDeep(scope.root, list, seen);
-            return list.filter(function(el) {
+            var filtered = list.filter(function(el) {
                 if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
                 if (el.closest && el.closest('[aria-hidden="true"]')) return false;
                 var r = rectInTop(el);
@@ -360,9 +381,12 @@ object SiteProfileManager {
                 var cs = (el.ownerDocument.defaultView || window).getComputedStyle(el);
                 if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.pointerEvents === 'none') return false;
                 if (r.bottom < -200 || r.top > window.innerHeight + 400 || r.right < 0) return false;
-                // Inside an active modal, gradient scrims / trailer videos may sit above CTAs
+                // Inside an active modal, ignore transparent scrims covering CTAs
                 return scope.isModal ? true : isNotCovered(el, r);
             });
+            cachedScopeRoot = scope.root;
+            cachedFocusables = filtered;
+            return filtered;
         }
 
         function findScrollParent(el) {
@@ -444,10 +468,21 @@ object SiteProfileManager {
 
         function syncFocusToActiveScreen() {
             var scope = getActiveScope();
-            if (scope.isModal && !wasInModal && currentEl) {
-                lastNonModalEl = currentEl;
+            if (scope.isModal && !wasInModal) {
+                // Modal just opened: clear background focus and wait up to 3s for buttons
+                if (currentEl) {
+                    lastNonModalEl = currentEl;
+                    try { currentEl.blur(); } catch(e) {}
+                    currentEl.classList.remove('streamtv-focus');
+                    currentEl = null;
+                    updateRing(null);
+                }
+                modalOpenedAt = Date.now();
+                invalidateCache();
             } else if (!scope.isModal && wasInModal) {
                 wasInModal = false;
+                modalOpenedAt = 0;
+                invalidateCache();
                 if (lastNonModalEl && lastNonModalEl.ownerDocument.contains(lastNonModalEl)) {
                     setFocus(lastNonModalEl);
                     return;
@@ -455,15 +490,28 @@ object SiteProfileManager {
             }
             wasInModal = scope.isModal;
             var items = getFocusables();
-            if (!items.length) return;
+            if (!items.length) {
+                if (scope.isModal && Date.now() - modalOpenedAt < 3000) {
+                    setTimeout(function() { invalidateCache(); syncFocusToActiveScreen(); }, 250);
+                }
+                return;
+            }
             if (!currentEl || !currentEl.ownerDocument.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
                 var saved = focusByUrl[location.href];
                 var restored = null;
                 if (scope.isModal) {
-                    // Prefer primary CTA (Watch / Play / Resume) over tiny × close button
+                    // Focus safe primary CTA (Watch / Play / Resume / Log in), never Buy / Subscribe / Delete
+                    var unsafeRe = /\b(buy|subscribe|purchase|pay|delete|remove|cancel plan)\b/i;
+                    var safeCtaRe = /\b(watch|play|resume|log ?in|sign ?in)\b/i;
                     for (var m = 0; m < items.length; m++) {
                         var lbl = ((items[m].getAttribute('aria-label') || '') + ' ' + (items[m].textContent || '')).trim();
-                        if (/\b(watch|play|resume|subscribe)\b/i.test(lbl)) { restored = items[m]; break; }
+                        if (!unsafeRe.test(lbl) && safeCtaRe.test(lbl)) { restored = items[m]; break; }
+                    }
+                    if (!restored) {
+                        for (var s = 0; s < items.length; s++) {
+                            var slbl = ((items[s].getAttribute('aria-label') || '') + ' ' + (items[s].textContent || '')).trim();
+                            if (!unsafeRe.test(slbl)) { restored = items[s]; break; }
+                        }
                     }
                 } else if (saved) {
                     for (var i = 0; i < items.length; i++) {
@@ -472,24 +520,20 @@ object SiteProfileManager {
                     }
                 }
                 setFocus(restored || items[0]);
-                if (scope.isModal) {
-                    [150, 500, 1200, 2500].forEach(function(ms) {
-                        setTimeout(syncFocusToActiveScreen, ms);
-                    });
-                }
             } else {
                 updateRing(currentEl);
             }
         }
 
         ['popstate', 'hashchange', 'pageshow', 'resize'].forEach(function(ev) {
-            window.addEventListener(ev, function() { setTimeout(syncFocusToActiveScreen, 120); });
+            window.addEventListener(ev, function() { invalidateCache(); setTimeout(syncFocusToActiveScreen, 120); });
         });
-        window.addEventListener('scroll', function() { if (currentEl) updateRing(currentEl); }, { passive: true });
+        window.addEventListener('scroll', function() { invalidateCache(); if (currentEl) updateRing(currentEl); }, { passive: true });
 
         var moTimer = null;
         try {
             var mo = new MutationObserver(function() {
+                invalidateCache();
                 if (moTimer) clearTimeout(moTimer);
                 moTimer = setTimeout(syncFocusToActiveScreen, 260);
             });
@@ -605,6 +649,8 @@ object SiteProfileManager {
                 var el = items[i];
                 if (el === currentEl) continue;
                 var r = rectInTop(el);
+                // RIGHT from the side rail always exits to content
+                if (activeRail && dir === 'RIGHT' && activeRail.contains(el)) continue;
                 var score = scoreCandidate(cur, r, el, dir);
                 if (score < bestScore) {
                     bestScore = score;
