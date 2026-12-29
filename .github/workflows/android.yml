@@ -33,6 +33,13 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      - name: Upload screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: app/build/screens
+
       - name: Decode Release Keystore (if configured)
         id: keystore
         env:
