@@ -128,8 +128,14 @@ class DesignPreviewAdapter(
 
         holder.itemView.setOnClickListener { onSelect(item) }
         holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
-                .setDuration(120).start()
+            v.translationZ = if (hasFocus) 8f else 0f
+            if (themeManager.isReducedMotion()) {
+                v.scaleX = if (hasFocus) 1.03f else 1f
+                v.scaleY = if (hasFocus) 1.03f else 1f
+            } else {
+                v.animate().scaleX(if (hasFocus) 1.03f else 1f).scaleY(if (hasFocus) 1.03f else 1f)
+                    .setDuration(120).start()
+            }
         }
     }
 

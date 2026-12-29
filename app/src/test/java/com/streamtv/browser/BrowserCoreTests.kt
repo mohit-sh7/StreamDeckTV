@@ -3,13 +3,16 @@ package com.streamtv.browser
 import com.streamtv.browser.browser.AdBlockRules
 import com.streamtv.browser.browser.BackHistoryHelper
 import com.streamtv.browser.browser.BrowserUrlPolicy
+import com.streamtv.browser.browser.DoublePressFullscreenHelper
 import com.streamtv.browser.browser.UrlHelper
+import com.streamtv.browser.tvmode.PageReaderModels
 import com.streamtv.browser.extensions.ExtensionManager
 import com.streamtv.browser.player.PlayerHeaderPolicy
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
 import com.streamtv.browser.ui.ThemeManager
+import com.streamtv.browser.update.AppUpdater
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,7 +75,7 @@ class BrowserCoreTests {
         """.trimIndent()
 
         val parsed = AdBlockRules.parseEasyList(raw)
-        assertEquals(setOf("doubleclick.net", "ads.example.com"), parsed.domains)
+        assertEquals(setOf("doubleclick.net"), parsed.domains)
         assertEquals(setOf(".sponsored-banner"), parsed.cosmeticSelectors)
         assertEquals(setOf("/pagead/js/"), parsed.urlSubstrings)
 
@@ -199,5 +202,153 @@ class BrowserCoreTests {
         )
         assertEquals(null, crossSite["Cookie"])
         assertEquals("https://www.hotstar.com/in/live", crossSite["Referer"])
+    }
+
+    @Test
+    fun `updater compares version names numerically`() {
+        assertTrue(AppUpdater.isNewerVersion("v1.5.1", "1.5.0"))
+        assertTrue(AppUpdater.isNewerVersion("1.10.0", "1.9.9"))
+        assertTrue(AppUpdater.isNewerVersion("2.0", "1.99.99"))
+        assertFalse(AppUpdater.isNewerVersion("v1.5.0", "1.5.0"))
+        assertFalse(AppUpdater.isNewerVersion("1.5", "1.5.0"))
+        assertFalse(AppUpdater.isNewerVersion("1.4.9", "1.5.0"))
+        assertFalse(AppUpdater.isNewerVersion("", "1.5.0"))
+    }
+
+    @Test
+    fun `part A theme tokens match exact specification`() {
+        val softDark = ThemeManager.UiTheme.SOFT_DARK
+        assertEquals("#05121C", softDark.bgHex)
+        assertEquals("#142A3C", softDark.surfaceHex)
+        assertEquals("#2FD57A", softDark.accentHex)
+        assertEquals("#03150B", softDark.activeTextHex)
+        assertEquals("#092019", softDark.railHex)
+
+        val glass = ThemeManager.UiTheme.GLASS
+        assertEquals("#0E1320", glass.bgHex)
+        assertEquals("#8B6CFF", glass.accentHex)
+        assertEquals("#0D0620", glass.activeTextHex)
+
+        val brutalist = ThemeManager.UiTheme.BRUTALIST
+        assertEquals("#FFE500", brutalist.bgHex)
+        assertEquals("#000000", brutalist.accentHex)
+        assertEquals("#FFE500", brutalist.activeTextHex)
+        assertEquals(0f, brutalist.cornerDp, 0.01f)
+        assertEquals(3f, brutalist.borderWidthDp, 0.01f)
+
+        assertEquals("#161E2C", ThemeManager.UiTheme.ONE_HAND_SOFT.railHex)
+        assertEquals("#030B05", ThemeManager.UiTheme.TERMINAL.railHex)
+        assertEquals("#F4F4F2", ThemeManager.UiTheme.SWISS.railHex)
+    }
+
+    @Test
+    fun `brave precedence handles important, redirect, exception, and document safety`() {
+        val raw = """
+            ||ads.example.com^${'$'}third-party
+            @@||ads.example.com/allowed.js
+            ||critical.example.com/track.js${'$'}important
+            @@||critical.example.com^
+            ||stub.example.com/sdk.js${'$'}redirect=noopjs
+        """.trimIndent()
+        val parsed = AdBlockRules.parseEasyList(raw)
+
+        // Optioned/exception rules must not be flattened into blunt domain blocks
+        assertFalse(parsed.domains.contains("ads.example.com"))
+        assertFalse(parsed.domains.contains("critical.example.com"))
+
+        // Standard 3p block
+        val blocked3p = AdBlockRules.evaluateRequest("https://ads.example.com/ad.js", "https://news.site.com/", "script", parsed)
+        assertTrue(blocked3p.blocked)
+
+        // Main-frame document navigation is never blocked
+        val docNav = AdBlockRules.evaluateRequest("https://ads.example.com/", "https://news.site.com/", "document", parsed)
+        assertFalse(docNav.blocked)
+
+        // @@ exception beats non-important block
+        val excHit = AdBlockRules.evaluateRequest("https://ads.example.com/allowed.js", "https://news.site.com/", "script", parsed)
+        assertFalse(excHit.blocked)
+        assertTrue(excHit.isException)
+
+        // $important beats @@ exception
+        val impHit = AdBlockRules.evaluateRequest("https://critical.example.com/track.js", "https://news.site.com/", "script", parsed)
+        assertTrue(impHit.blocked)
+        assertTrue(impHit.important)
+
+        // $redirect returns harmless noopjs stub
+        val redirHit = AdBlockRules.evaluateRequest("https://stub.example.com/sdk.js", "https://news.site.com/", "script", parsed)
+        assertTrue(redirHit.blocked)
+        assertEquals("noopjs", redirHit.redirect)
+        assertTrue(AdBlockRules.stubForRedirect("noopjs") != null)
+        assertTrue(AdBlockRules.stubForRedirect("1x1-transparent.gif") != null)
+    }
+
+    @Test
+    fun `tracking params, bounce redirects, list validation, and hotstar detection work`() {
+        val cleaned = AdBlockRules.stripTrackingParams("https://example.com/watch?id=42&fbclid=abc&utm_source=x&gclid=y&msclkid=z")
+        assertEquals("https://example.com/watch?id=42", cleaned)
+
+        val unwrapped = AdBlockRules.unwrapBounceRedirect("https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com%2Fvideo")
+        assertEquals("https://example.com/video", unwrapped)
+
+        assertFalse(AdBlockRules.validateFilterList("! only comments\n"))
+        assertTrue(AdBlockRules.validateFilterList((1..6).joinToString("\n") { "||ad$it.example.com^" }))
+
+        assertTrue(AdBlockRules.isHotstarHost("https://www.hotstar.com/in/shows"))
+        assertFalse(AdBlockRules.isHotstarHost("https://www.youtube.com/tv"))
+        assertTrue(AdBlockRules.isHotstarAdImpression("https://bifrost.hotstar.com/v1/ad-beacon"))
+        assertTrue(AdBlockRules.isSearchEngineHost("www.google.com"))
+    }
+
+    @Test
+    fun `double-press OK detector enforces 400ms window and filters muted small ads`() {
+        val detector = DoublePressFullscreenHelper.Detector(400L)
+        assertEquals(DoublePressFullscreenHelper.Detector.Outcome.IMMEDIATE_SINGLE, detector.onOkDown(1000L, 0, false))
+        assertEquals(DoublePressFullscreenHelper.Detector.Outcome.IGNORE_REPEAT, detector.onOkDown(1050L, 1, true))
+        assertEquals(DoublePressFullscreenHelper.Detector.Outcome.PENDING_SINGLE, detector.onOkDown(2000L, 0, true))
+        assertEquals(DoublePressFullscreenHelper.Detector.Outcome.DOUBLE_PRESS, detector.onOkDown(2350L, 0, true))
+        assertEquals(DoublePressFullscreenHelper.Detector.Outcome.PENDING_SINGLE, detector.onOkDown(3000L, 0, true))
+        assertEquals(DoublePressFullscreenHelper.Detector.Outcome.PENDING_SINGLE, detector.onOkDown(3500L, 0, true))
+
+        assertTrue(DoublePressFullscreenHelper.isLikelyMainVideo(1280, 720, muted = false, paused = false))
+        assertFalse(DoublePressFullscreenHelper.isLikelyMainVideo(1280, 720, muted = false, paused = true))
+        assertFalse(DoublePressFullscreenHelper.isLikelyMainVideo(160, 90, muted = false, paused = false))
+        assertFalse(DoublePressFullscreenHelper.isLikelyMainVideo(320, 180, muted = true, paused = false))
+    }
+
+    @Test
+    fun `page reader classifies pages, enforces 6-card fallback, and parses recipes`() {
+        val gridRow = PageReaderModels.RowSection(
+            "Trending",
+            (1..6).map { PageReaderModels.CardItem("c$it", "Show $it", "", "") }
+        )
+        val gridSnap = PageReaderModels.PageSnapshot(
+            url = "https://example.com/", title = "Shows", ogType = "", ogImage = "",
+            jsonLdType = "", hasFormOrPayment = false, hasArticleTag = false, paragraphChars = 0,
+            hasLargeVideo = false, usedRecipe = false, cardCount = 6,
+            rows = listOf(gridRow), episodes = emptyList(), articleBlocks = emptyList(),
+            sidebarLinks = emptyList(), footerLinks = emptyList()
+        )
+        assertEquals(PageReaderModels.PageType.GRID, PageReaderModels.classifyPage(gridSnap))
+        assertFalse(PageReaderModels.shouldStayInOriginalView(gridSnap, PageReaderModels.PageType.GRID))
+
+        val tinyGrid = gridSnap.copy(cardCount = 4, rows = listOf(gridRow.copy(cards = gridRow.cards.take(4))))
+        assertTrue(PageReaderModels.shouldStayInOriginalView(tinyGrid, PageReaderModels.PageType.OTHER))
+
+        val loginSnap = gridSnap.copy(hasFormOrPayment = true)
+        assertEquals(PageReaderModels.PageType.OTHER, PageReaderModels.classifyPage(loginSnap))
+        assertTrue(PageReaderModels.shouldStayInOriginalView(loginSnap, PageReaderModels.PageType.OTHER))
+
+        val articleSnap = gridSnap.copy(cardCount = 0, rows = emptyList(), hasArticleTag = true, paragraphChars = 900)
+        assertEquals(PageReaderModels.PageType.ARTICLE, PageReaderModels.classifyPage(articleSnap))
+
+        val videoSnap = gridSnap.copy(hasLargeVideo = true)
+        assertEquals(PageReaderModels.PageType.VIDEO, PageReaderModels.classifyPage(videoSnap))
+
+        assertEquals(null, PageReaderModels.parseRecipe("not-json"))
+        // Validate recipe model serialization shape without Android org.json stub
+        val sampleRecipe = PageReaderModels.SiteRecipe("hotstar.com", ".tray", "h2", ".card", "h3", "img")
+        assertEquals("hotstar.com", sampleRecipe.host)
+        assertEquals(".tray", sampleRecipe.rowsSelector)
+        assertEquals(".card", sampleRecipe.cardSelector)
     }
 }

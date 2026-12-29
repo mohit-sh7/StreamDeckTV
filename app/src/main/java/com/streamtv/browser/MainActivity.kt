@@ -49,9 +49,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.streamtv.browser.browser.AdBlocker
 import com.streamtv.browser.browser.BackHistoryHelper
 import com.streamtv.browser.browser.BrowserUrlPolicy
+import com.streamtv.browser.browser.DoublePressFullscreenHelper
 import com.streamtv.browser.browser.SiteProfileManager
 import com.streamtv.browser.browser.TvWebViewFactory
 import com.streamtv.browser.browser.UrlHelper
+import com.streamtv.browser.tvmode.TvModeController
+import com.streamtv.browser.ui.TvShieldsDialog
 import com.streamtv.browser.data.BrowserStorage
 import com.streamtv.browser.databinding.ActivityMainBinding
 import com.streamtv.browser.extensions.ExtensionManager
@@ -72,6 +75,7 @@ import com.streamtv.browser.ui.InstalledAppAdapter
 import com.streamtv.browser.ui.SiteLogoHelper
 import com.streamtv.browser.ui.TabsAdapter
 import com.streamtv.browser.ui.ThemeManager
+import com.streamtv.browser.update.AppUpdater
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -84,6 +88,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adBlocker: AdBlocker
     private lateinit var extensionManager: ExtensionManager
     private lateinit var themeManager: ThemeManager
+    private lateinit var tvModeController: TvModeController
+    private var hotstarMuteRestoreRunnable: Runnable? = null
     private val toolbarHandler = Handler(Looper.getMainLooper())
     private val autoHideToolbarRunnable = Runnable {
         if (!activeTab().isHome && !binding.etUrl.hasFocus()) {
@@ -173,9 +179,36 @@ class MainActivity : AppCompatActivity() {
 
         storage = BrowserStorage(this)
         adBlocker = AdBlocker(this)
+        adBlocker.onHotstarAdImpressionDetected = { durationMs ->
+            runOnUiThread {
+                val wv = currentVisibleWebView() ?: return@runOnUiThread
+                wv.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){if(!v.muted){v.dataset.sdtvMutedByAd='1';v.muted=true;}});", null)
+                hotstarMuteRestoreRunnable?.let { toolbarHandler.removeCallbacks(it) }
+                val restore = Runnable {
+                    wv.evaluateJavascript("document.querySelectorAll('video[data-sdtv-muted-by-ad=\"1\"]').forEach(function(v){v.muted=false;delete v.dataset.sdtvMutedByAd;});", null)
+                }
+                hotstarMuteRestoreRunnable = restore
+                toolbarHandler.postDelayed(restore, durationMs)
+            }
+        }
         adBlocker.installServiceWorkerFilter { runOnUiThread { refreshAdBlockBadge() } }
         extensionManager = ExtensionManager(this)
         themeManager = ThemeManager(this)
+        tvModeController = TvModeController(
+            context = this,
+            themeManager = themeManager,
+            hostContainer = binding.readerOverlay,
+            onOriginalRequested = {
+                setBackgroundFocusBlocked(false)
+                restoreFocusAfterOverlay()
+            },
+            onMediaSeek = { sec ->
+                currentVisibleWebView()?.let { SiteProfileManager.dispatchMediaSeek(it, sec) }
+            },
+            onMediaPlayPause = {
+                currentVisibleWebView()?.let { SiteProfileManager.dispatchPlayPause(it) }
+            }
+        )
 
         setupToolbar()
         setupHomeGrid()
@@ -199,6 +232,12 @@ class MainActivity : AppCompatActivity() {
         window.decorView.post {
             applyThemeAndWallpaper()
             syncTvChannel()
+            if (savedInstanceState == null && themeManager.onboardingCompleted) {
+                AppUpdater.checkForUpdate(this, themeManager.dialogThemeRes(themeManager.currentTheme))
+            }
+            if (!openedFromIntent && activeTab().isHome) {
+                focusFirstHomeItemIfIdle()
+            }
         }
     }
 
@@ -495,7 +534,7 @@ class MainActivity : AppCompatActivity() {
     private fun scheduleToolbarAutoHide() {
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         if (!activeTab().isHome && !binding.etUrl.hasFocus()) {
-            toolbarHandler.postDelayed(autoHideToolbarRunnable, 4000L)
+            toolbarHandler.postDelayed(autoHideToolbarRunnable, 4500L)
         }
     }
 
@@ -749,6 +788,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvSectionTopPicks.typeface = typeface
         binding.tvSectionApps.setTextColor(textPrimary)
         binding.tvSectionApps.typeface = typeface
+        binding.tvRemoteLegend.setTextColor(textSecondary)
+        binding.tvRemoteLegend.typeface = typeface
 
         listOf(
             binding.navForYou,
@@ -770,18 +811,38 @@ class MainActivity : AppCompatActivity() {
         binding.searchProviderGroup.background = themeManager.createSurfaceDrawable(theme, density)
         updateSearchEngineUi()
 
-        val isSidebarLayout = theme == ThemeManager.UiTheme.ONE_HAND_SOFT ||
-            theme == ThemeManager.UiTheme.TERMINAL ||
-            theme == ThemeManager.UiTheme.SWISS
+        val isSidebarLayout = themeManager.isSidebarTheme(theme)
         val isDotStyle = theme == ThemeManager.UiTheme.DOT_STYLE
+        val isGlass = theme == ThemeManager.UiTheme.GLASS
+        val isLiveTiles = theme == ThemeManager.UiTheme.LIVE_TILES
+        val isBrutalist = theme == ThemeManager.UiTheme.BRUTALIST
         val isCinemaOrConsole = theme == ThemeManager.UiTheme.CINEMA_ROWS ||
             theme == ThemeManager.UiTheme.CONSOLE
-        val useGrid = theme == ThemeManager.UiTheme.LIVE_TILES ||
-            theme == ThemeManager.UiTheme.BRUTALIST
+        val useGrid = isLiveTiles || isBrutalist
 
-        // Left sidebar (One-hand soft / Terminal / Swiss) or Clock widget (Dot style)
+        // Glass purple aurora hero card
+        if (isGlass) {
+            binding.homeHeroBlock.background = themeManager.createGlassHeroDrawable(density)
+            val padH = (28 * density).toInt()
+            val padV = (22 * density).toInt()
+            binding.homeHeroBlock.setPadding(padH, padV, padH, padV)
+        } else {
+            binding.homeHeroBlock.background = null
+            binding.homeHeroBlock.setPadding(0, 0, 0, 0)
+        }
+
+        // Left sidebar (Soft dark / One-hand soft / Terminal / Swiss) or Clock widget (Dot style)
         if (isSidebarLayout) {
             binding.homeLeftSidebar.visibility = View.VISIBLE
+            binding.homeLeftSidebar.background = theme.railHex?.let { railHex ->
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = theme.cornerDp * density
+                    setColor(Color.parseColor(railHex))
+                }
+            }
+            val sidePad = (12 * density).toInt()
+            binding.homeLeftSidebar.setPadding(sidePad, sidePad, sidePad, sidePad)
             binding.homeClockCard.visibility = View.GONE
             binding.tvSidebarTitle.visibility = View.VISIBLE
             binding.tvSidebarTitle.setTextColor(textPrimary)
@@ -791,6 +852,8 @@ class MainActivity : AppCompatActivity() {
             binding.rvCircleSites.visibility = View.GONE
         } else if (isDotStyle) {
             binding.homeLeftSidebar.visibility = View.VISIBLE
+            binding.homeLeftSidebar.background = null
+            binding.homeLeftSidebar.setPadding(0, 0, 0, 0)
             binding.homeClockCard.visibility = View.VISIBLE
             binding.homeClockCard.background = themeManager.createSurfaceDrawable(theme, density)
             updateDotClockNow()
@@ -805,6 +868,8 @@ class MainActivity : AppCompatActivity() {
             binding.rvCircleSites.visibility = View.VISIBLE
         } else {
             binding.homeLeftSidebar.visibility = View.GONE
+            binding.homeLeftSidebar.background = null
+            binding.homeLeftSidebar.setPadding(0, 0, 0, 0)
             binding.tvSectionSites.visibility = View.VISIBLE
             binding.rvCircleSites.visibility = View.VISIBLE
         }
@@ -841,29 +906,20 @@ class MainActivity : AppCompatActivity() {
             binding.tvHomeSearchPrompt.setTextColor(textSecondary)
         }
 
-        // Grid vs Horizontal row for sites & top picks
-        binding.rvCircleSites.layoutManager = if (useGrid) {
-            GridLayoutManager(this, 3)
-        } else {
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        }
-        binding.rvTopPicks.layoutManager = if (useGrid) {
-            GridLayoutManager(this, 3)
-        } else {
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        // Single 7-col row for 6 default bookmarks + Add site (6-col fallback if >6); 4-col Top picks on Live tiles
+        val bookmarkSpan = if (storage.getBookmarks().size <= 6) 7 else 6
+        binding.rvCircleSites.layoutManager = GridLayoutManager(this, bookmarkSpan)
+        binding.rvTopPicks.layoutManager = when {
+            isLiveTiles -> GridLayoutManager(this, 4)
+            isBrutalist -> GridLayoutManager(this, 3)
+            else -> LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         }
         heroCardAdapter.notifyDataSetChanged()
         circleSiteAdapter.notifyDataSetChanged()
         installedAppAdapter.notifyDataSetChanged()
 
-        // Style floating toolbar to match design
-        val toolbarBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = (if (theme.cornerDp == 0f) 4f else 34f) * density
-            setColor(Color.parseColor(if (theme.isLight) "#E61C1E26" else "#C80E1220"))
-            setStroke((1f * density).toInt(), Color.parseColor(theme.accentHex))
-        }
-        binding.topToolbar.background = toolbarBg
+        // Style floating toolbar to match exact per-theme tokens
+        binding.topToolbar.background = themeManager.toolbarBackgroundDrawable(theme, density)
         binding.etUrl.setTextColor(Color.parseColor("#F5F5F7"))
         binding.etUrl.setHintTextColor(Color.parseColor("#B9BDC7"))
         binding.etUrl.typeface = typeface
@@ -912,7 +968,43 @@ class MainActivity : AppCompatActivity() {
     private fun updateDotClockNow() {
         val now = Date()
         binding.tvClockDate.text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now)
-        binding.tvClockTime.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        val pattern = if (themeManager.currentTheme == ThemeManager.UiTheme.DOT_STYLE) "HH\nmm" else "HH:mm"
+        binding.tvClockTime.text = SimpleDateFormat(pattern, Locale.getDefault()).format(now)
+    }
+
+    private fun focusFirstHomeItemIfIdle() {
+        if (binding.homeContainer.visibility == View.VISIBLE &&
+            binding.designPickerOverlay.visibility != View.VISIBLE &&
+            binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
+            binding.onboardingOverlay.visibility != View.VISIBLE &&
+            binding.readerOverlay.visibility != View.VISIBLE &&
+            binding.webErrorOverlay.visibility != View.VISIBLE
+        ) {
+            binding.btnHomeSearch.post {
+                if (binding.homeContainer.visibility == View.VISIBLE && currentFocus == null) {
+                    binding.btnHomeSearch.requestFocus()
+                }
+            }
+        }
+    }
+
+    private var okHintShows = 0
+    private var okKeyController: DoublePressFullscreenHelper.OkKeyController? = null
+
+    private fun openTvReaderMode() {
+        val wv = currentVisibleWebView() ?: run {
+            Toast.makeText(this, "Open a webpage first to use TV Mode", Toast.LENGTH_SHORT).show()
+            return
+        }
+        tvModeController.enterTvMode(wv, currentVisibleUrl())
+    }
+
+    private fun closeTvReaderMode() {
+        if (tvModeController.isVisible) {
+            tvModeController.exitTvMode(currentVisibleUrl())
+        } else {
+            closeOverlayAndRestoreFocus(binding.readerOverlay)
+        }
     }
 
     private fun startDotClockIfNeeded() {
@@ -1276,10 +1368,15 @@ class MainActivity : AppCompatActivity() {
                 webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val reqUrl = request?.url?.toString()
-                        if (adBlocker.shouldBlock(reqUrl)) {
+                        val decision = adBlocker.evaluate(
+                            requestUrl = reqUrl,
+                            sourceUrl = app.url,
+                            requestType = adBlocker.inferResourceType(request)
+                        )
+                        if (decision.blocked) {
                             adBlocker.recordBlocked()
                             runOnUiThread { refreshAdBlockBadge() }
-                            return adBlocker.emptyResponse()
+                            return adBlocker.buildResponseForDecision(decision)
                         }
                         return super.shouldInterceptRequest(view, request)
                     }
@@ -1650,6 +1747,7 @@ class MainActivity : AppCompatActivity() {
         binding.floatingToolbarWrap.visibility = View.GONE
         binding.cursorLayout.invalidate()
         saveTabsState()
+        focusFirstHomeItemIfIdle()
     }
 
     private fun applyInputMode(mode: SiteProfileManager.InputMode) {
@@ -1756,10 +1854,15 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 val reqUrl = request?.url?.toString()
-                if (adBlocker.shouldBlock(reqUrl)) {
+                val decision = adBlocker.evaluate(
+                    requestUrl = reqUrl,
+                    sourceUrl = tab.url,
+                    requestType = adBlocker.inferResourceType(request)
+                )
+                if (decision.blocked) {
                     adBlocker.recordBlocked()
                     runOnUiThread { refreshAdBlockBadge() }
-                    return adBlocker.emptyResponse()
+                    return adBlocker.buildResponseForDecision(decision)
                 }
                 if (StreamSniffer.isStreamUrl(reqUrl)) {
                     tab.detectedStreamUrl = reqUrl
@@ -2461,31 +2564,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAdBlockDialog() {
-        val state = if (adBlocker.isEnabled) "Enabled" else "Disabled"
-        themedDialogBuilder()
-            .setTitle("Ad & Popup Blocker ($state)")
-            .setMessage("Blocked ${adBlocker.blockedCount.get()} requests this session.")
-            .setPositiveButton(if (adBlocker.isEnabled) "Disable" else "Enable") { _, _ ->
-                adBlocker.isEnabled = !adBlocker.isEnabled
-                refreshAdBlockBadge()
-            }
-            .setNeutralButton("+ Import EasyList") { _, _ ->
-                val input = EditText(this).apply {
-                    hint = "Paste EasyList rules (||ads.com^, ##.ad-banner)"
-                    minLines = 3
-                }
-                themedDialogBuilder()
-                    .setTitle("Import EasyList / Block Rules")
-                    .setView(input)
-                    .setPositiveButton("Import") { _, _ ->
-                        val count = adBlocker.importEasyListRules(input.text.toString())
-                        Toast.makeText(this, "Imported $count rules", Toast.LENGTH_SHORT).show()
+        TvShieldsDialog(
+            context = this,
+            adBlocker = adBlocker,
+            themeManager = themeManager,
+            currentPageUrl = currentVisibleUrl(),
+            onReloadCurrentPage = { currentVisibleWebView()?.reload() },
+            onReloadWithoutBlockingOnce = {
+                val url = currentVisibleUrl()
+                adBlocker.setBypassOnce(url)
+                currentVisibleWebView()?.reload()
+            },
+            onStartElementPicker = {
+                currentVisibleWebView()?.let { wv ->
+                    adBlocker.startElementPicker(wv) {
+                        Toast.makeText(this, "Tap an element on the page to hide it", Toast.LENGTH_SHORT).show()
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
-            .setNegativeButton("Close", null)
-            .show()
+                }
+            },
+            onBadgeChanged = { refreshAdBlockBadge() }
+        ).show()
     }
 
     private fun showExtensionsDialog() {
@@ -2608,8 +2706,16 @@ class MainActivity : AppCompatActivity() {
         if (binding.tabsHistoryOverlay.visibility == View.VISIBLE ||
             binding.designPickerOverlay.visibility == View.VISIBLE ||
             binding.onboardingOverlay.visibility == View.VISIBLE ||
+            binding.readerOverlay.visibility == View.VISIBLE ||
             binding.webErrorOverlay.visibility == View.VISIBLE
         ) {
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                event.keyCode == KeyEvent.KEYCODE_BACK &&
+                binding.readerOverlay.visibility == View.VISIBLE
+            ) {
+                closeTvReaderMode()
+                return true
+            }
             return super.dispatchKeyEvent(event)
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
@@ -2651,6 +2757,14 @@ class MainActivity : AppCompatActivity() {
             ) {
                 showFloatingToolbar(focusSearch = true)
                 binding.etUrl.selectAll()
+                return true
+            }
+            if (!isEditingText && !isCtrl && event.keyCode == KeyEvent.KEYCODE_R) {
+                openTvReaderMode()
+                return true
+            }
+            if (!isEditingText && !isCtrl && event.keyCode == KeyEvent.KEYCODE_Q) {
+                showPhoneRemoteDialog()
                 return true
             }
             if (isCtrl && event.keyCode == KeyEvent.KEYCODE_T) {
@@ -2706,6 +2820,32 @@ class MainActivity : AppCompatActivity() {
 
             when (currentInputMode) {
                 SiteProfileManager.InputMode.CURSOR -> {
+                    if (event.action == KeyEvent.ACTION_DOWN &&
+                        (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) &&
+                        event.repeatCount == 0
+                    ) {
+                        DoublePressFullscreenHelper.detectPlayingVideo(wv) { playing ->
+                            if (playing) {
+                                if (okHintShows < DoublePressFullscreenHelper.MAX_HINT_SHOWS) {
+                                    okHintShows++
+                                    Toast.makeText(this, DoublePressFullscreenHelper.HINT_MESSAGE, Toast.LENGTH_SHORT).show()
+                                }
+                                val keyCode = event.keyCode
+                                val ctrl = okKeyController ?: DoublePressFullscreenHelper.OkKeyController(
+                                    onSingleOk = {
+                                        binding.cursorLayout.handleKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                                    },
+                                    onDoubleOkFullscreen = {
+                                        currentVisibleWebView()?.let { DoublePressFullscreenHelper.toggleFullscreen(it) }
+                                    }
+                                ).also { okKeyController = it }
+                                ctrl.handleOkDown(event.repeatCount, isVideoPlaying = true)
+                            } else {
+                                binding.cursorLayout.handleKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, event.keyCode))
+                            }
+                        }
+                        return true
+                    }
                     if (binding.cursorLayout.handleKeyEvent(event)) return true
                 }
                 SiteProfileManager.InputMode.SPATIAL_DPAD -> {
@@ -2822,6 +2962,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleBackPress() {
         // 1. Close open dialog/overlay/toolbar or fullscreen video
+        if (binding.readerOverlay.visibility == View.VISIBLE) {
+            closeTvReaderMode()
+            return
+        }
         if (binding.tabsHistoryOverlay.visibility == View.VISIBLE) {
             closeOverlayAndRestoreFocus(binding.tabsHistoryOverlay)
             return

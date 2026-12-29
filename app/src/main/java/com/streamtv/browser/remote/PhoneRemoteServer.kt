@@ -406,7 +406,19 @@ class PhoneRemoteServer(
               var r=document.documentElement.style;
               r.setProperty('--bg', t.bg); r.setProperty('--surface', t.surface); r.setProperty('--border', t.border);
               r.setProperty('--accent', t.accent); r.setProperty('--text', t.text); r.setProperty('--text2', t.text2);
-              r.setProperty('--radius', Math.min(20, t.corner||14) + 'px');
+              r.setProperty('--radius', Math.min(24, t.corner||14) + 'px');
+              if (t.id === 'glass') {
+                document.body.style.backgroundColor = '#0e1320';
+                document.body.style.backgroundImage =
+                  'radial-gradient(circle at 18% 32%, rgba(235, 65, 130, 0.78) 0%, transparent 45%),' +
+                  'radial-gradient(circle at 82% 28%, rgba(115, 70, 245, 0.75) 0%, transparent 45%),' +
+                  'radial-gradient(circle at 50% 98%, rgba(0, 195, 220, 0.65) 0%, transparent 42%)';
+                document.body.style.backgroundSize = 'cover';
+                document.body.style.backgroundRepeat = 'no-repeat';
+              } else {
+                document.body.style.backgroundImage = 'none';
+                document.body.style.backgroundColor = t.bg;
+              }
             }
             function refreshState(){
               api('/api/state').then(function(s){

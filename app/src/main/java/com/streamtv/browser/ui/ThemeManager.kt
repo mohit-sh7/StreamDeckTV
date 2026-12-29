@@ -41,23 +41,25 @@ class ThemeManager(context: Context) {
         val textSecondaryHex: String,
         val cornerDp: Float,
         val borderWidthDp: Float,
+        val activeTextHex: String,
+        val railHex: String? = null,
         val isMonospace: Boolean = false,
         val isSerif: Boolean = false,
         val isLight: Boolean = false
     ) {
-        SOFT_DARK("soft_dark", "Soft dark", "#03060F", "#1AFFFFFF", "#2EFFFFFF", "#30D178", "#F5F5F7", "#B9BDC7", 22f, 1f),
-        DOT_STYLE("dot_style", "Dot style", "#000000", "#1B1B1D", "#33FFFFFF", "#FF3B30", "#FFFFFF", "#A8A8AD", 24f, 1f),
-        GLASS("glass", "Glass", "#0B1030", "#28FFFFFF", "#48FFFFFF", "#7B5CFF", "#FFFFFF", "#D6D9E6", 22f, 1f),
-        MATERIAL("material", "Material", "#141218", "#2B2930", "#49454F", "#D0BCFF", "#E6E0E9", "#CAC4D0", 18f, 0f),
-        LIVE_TILES("live_tiles", "Live tiles", "#101418", "#0063B1", "#33FFFFFF", "#FFB900", "#FFFFFF", "#D8E8F8", 0f, 0f),
-        CINEMA_ROWS("cinema_rows", "Cinema rows", "#0B0B0B", "#232323", "#38FFFFFF", "#E5A00D", "#FFFFFF", "#B8B8B8", 6f, 0f),
-        CONSOLE("console", "Console", "#06215C", "#123A8A", "#4F7BD0", "#7FD4FF", "#FFFFFF", "#BBD4FF", 10f, 1f),
-        ONE_HAND_SOFT("one_hand_soft", "One-hand soft", "#000000", "#1C1C1F", "#30FFFFFF", "#3E91FF", "#F5F5F5", "#A1A1A6", 26f, 0f),
-        BRUTALIST("brutalist", "Brutalist", "#FFE600", "#FFFFFF", "#000000", "#000000", "#000000", "#222222", 0f, 3f, isLight = true),
-        TERMINAL("terminal", "Terminal", "#000000", "#001A08", "#33FF66", "#33FF66", "#33FF66", "#1FB84A", 0f, 1f, isMonospace = true),
-        SWISS("swiss", "Swiss", "#F4F4F2", "#E4E4E0", "#C8C8C2", "#C4160F", "#111111", "#444444", 2f, 0f, isLight = true),
-        SYNTHWAVE("synthwave", "Synthwave", "#1B0B38", "#34155F", "#27E7FF", "#FF4FD8", "#FDF0FF", "#D6B4FC", 8f, 1f),
-        PAPER("paper", "Paper", "#EFE7D8", "#FBF7EE", "#B9AD96", "#2F6B4F", "#2B241A", "#5D5242", 14f, 1f, isSerif = true, isLight = true)
+        SOFT_DARK("soft_dark", "Soft dark", "#05121C", "#142A3C", "#34506A", "#2FD57A", "#FFFFFF", "#B9C6D3", 18f, 1f, activeTextHex = "#03150B", railHex = "#092019"),
+        DOT_STYLE("dot_style", "Dot style", "#000000", "#111111", "#444444", "#FF3B30", "#FFFFFF", "#FF6B62", 28f, 1f, activeTextHex = "#000000"),
+        GLASS("glass", "Glass", "#0E1320", "#1FFFFFFF", "#47FFFFFF", "#8B6CFF", "#FFFFFF", "#C8CEF0", 24f, 1f, activeTextHex = "#0D0620"),
+        MATERIAL("material", "Material", "#141218", "#211F26", "#49454F", "#D0BCFF", "#E6E0E9", "#CAC4D0", 20f, 1f, activeTextHex = "#21005D"),
+        LIVE_TILES("live_tiles", "Live tiles", "#101010", "#222222", "#444444", "#FFB900", "#FFFFFF", "#B8B8B8", 4f, 1f, activeTextHex = "#000000"),
+        CINEMA_ROWS("cinema_rows", "Cinema rows", "#0F0F10", "#1F1F22", "#333338", "#E5A00D", "#F5F5F5", "#ABABAF", 10f, 1f, activeTextHex = "#1A1200"),
+        CONSOLE("console", "Console", "#0A1622", "#122538", "#24435F", "#80D4FF", "#EAF6FF", "#9DBBD3", 14f, 1f, activeTextHex = "#00263A"),
+        ONE_HAND_SOFT("one_hand_soft", "One-hand soft", "#10151F", "#1B2333", "#2E3B55", "#3E91FF", "#F2F6FF", "#A9B5CC", 24f, 1f, activeTextHex = "#001633", railHex = "#161E2C"),
+        BRUTALIST("brutalist", "Brutalist", "#FFE500", "#FFFFFF", "#000000", "#000000", "#000000", "#222222", 0f, 3f, activeTextHex = "#FFE500", isLight = true),
+        TERMINAL("terminal", "Terminal", "#000000", "#07140A", "#1F6B33", "#33FF66", "#B8FFC8", "#6FBF82", 2f, 1f, activeTextHex = "#002208", railHex = "#030B05", isMonospace = true),
+        SWISS("swiss", "Swiss", "#FFFFFF", "#F4F4F2", "#CFCFCB", "#C4170C", "#111111", "#55554F", 0f, 1f, activeTextHex = "#FFFFFF", railHex = "#F4F4F2", isLight = true),
+        SYNTHWAVE("synthwave", "Synthwave", "#1A0B2E", "#2A1247", "#6D2C91", "#FF4FD8", "#FFF0FC", "#D3AEDD", 16f, 1f, activeTextHex = "#2B0022"),
+        PAPER("paper", "Paper", "#F5F0E6", "#FFFBF2", "#D8CFBC", "#2F6B4F", "#26231D", "#665F52", 12f, 1f, activeTextHex = "#FFFFFF", isSerif = true, isLight = true)
     }
 
     enum class WallpaperPreset(val id: String, val label: String) {
@@ -144,13 +146,50 @@ class ThemeManager(context: Context) {
         else -> Typeface.SANS_SERIF
     }
 
-    fun activeTextColor(theme: UiTheme): Int = when {
-        theme == UiTheme.LIVE_TILES ||
-            theme == ThemeManager.UiTheme.SWISS ||
-            theme == ThemeManager.UiTheme.PAPER ||
-            theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
-        theme == UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
-        else -> Color.BLACK
+    fun activeTextColor(theme: UiTheme): Int = Color.parseColor(theme.activeTextHex)
+
+    fun isReducedMotion(): Boolean {
+        return try {
+            val scale = android.provider.Settings.Global.getFloat(
+                appContext.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+            scale == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isSidebarTheme(theme: UiTheme): Boolean = theme.railHex != null
+
+    fun createGlassHeroDrawable(density: Float): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor("#6A3FD0"), Color.parseColor("#1C2A6B"))
+        ).apply {
+            cornerRadius = 28f * density
+            setStroke((1f * density).toInt(), Color.parseColor("#47FFFFFF"))
+        }
+    }
+
+    fun toolbarBackgroundDrawable(theme: UiTheme, density: Float): GradientDrawable {
+        val fill = when {
+            theme == UiTheme.GLASS -> Color.parseColor("#C714163E")
+            theme == UiTheme.SOFT_DARK -> Color.parseColor("#E6092019")
+            theme.isLight -> Color.parseColor("#F012141A")
+            else -> Color.parseColor("#E60A121C")
+        }
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = (if (theme.cornerDp == 0f) 4f else 34f) * density
+            setColor(fill)
+            if (theme == UiTheme.DOT_STYLE) {
+                setStroke((2f * density).toInt(), Color.parseColor(theme.accentHex), 5f * density, 4f * density)
+            } else {
+                setStroke((1.5f * density).toInt(), Color.parseColor(theme.accentHex))
+            }
+        }
     }
 
     fun isLightColor(hex: String): Boolean {
@@ -165,7 +204,7 @@ class ThemeManager(context: Context) {
 
     fun createSurfaceDrawable(theme: UiTheme, density: Float, focused: Boolean = false): GradientDrawable {
         val radiusPx = theme.cornerDp * density
-        val strokePx = if (focused) (2.5f * density).toInt() else (theme.borderWidthDp * density).toInt()
+        val strokePx = if (focused) (3.5f * density).toInt() else (theme.borderWidthDp * density).toInt()
         val strokeColor = if (focused) {
             Color.parseColor(theme.accentHex)
         } else {
@@ -175,7 +214,13 @@ class ThemeManager(context: Context) {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
             setColor(Color.parseColor(theme.surfaceHex))
-            if (strokePx > 0) setStroke(strokePx, strokeColor)
+            if (strokePx > 0) {
+                if (theme == UiTheme.DOT_STYLE && !focused) {
+                    setStroke(strokePx, strokeColor, 4f * density, 4f * density)
+                } else {
+                    setStroke(strokePx, strokeColor)
+                }
+            }
         }
     }
 
@@ -183,32 +228,56 @@ class ThemeManager(context: Context) {
         theme: UiTheme,
         density: Float,
         isActive: Boolean = false
-    ): StateListDrawable {
+    ): Drawable {
         val radiusPx = theme.cornerDp * density
-        val focusStrokeColor = if (theme == UiTheme.BRUTALIST) Color.BLACK else Color.parseColor(theme.accentHex)
-        val focusFillColor = if (isActive) {
-            Color.parseColor(theme.accentHex)
-        } else {
-            Color.parseColor(theme.surfaceHex)
+        val accent = Color.parseColor(theme.accentHex)
+        val glowColor = Color.argb(66, Color.red(accent), Color.green(accent), Color.blue(accent))
+        val focusFillColor = if (isActive) accent else Color.parseColor(theme.surfaceHex)
+
+        val focusGlow = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx + 4f * density
+            setColor(Color.TRANSPARENT)
+            setStroke((5f * density).toInt(), glowColor)
         }
-        val focusedDrawable = GradientDrawable().apply {
+        val focusRing = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
             setColor(focusFillColor)
-            setStroke((2.5f * density).toInt(), focusStrokeColor)
+            setStroke((3.5f * density).toInt(), if (theme == UiTheme.BRUTALIST) Color.BLACK else accent)
+        }
+        val focusedDrawable = android.graphics.drawable.LayerDrawable(arrayOf(focusGlow, focusRing)).apply {
+            val inset = (3f * density).toInt()
+            setLayerInset(1, inset, inset, inset, inset)
         }
 
-        val normalFillColor = if (isActive) {
-            Color.parseColor(theme.accentHex)
-        } else {
-            Color.parseColor(theme.surfaceHex)
-        }
+        val normalFillColor = if (isActive) accent else Color.parseColor(theme.surfaceHex)
         val normalStrokePx = (theme.borderWidthDp * density).toInt()
-        val normalDrawable = GradientDrawable().apply {
+        val normalCore = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
             setColor(normalFillColor)
-            if (normalStrokePx > 0) setStroke(normalStrokePx, Color.parseColor(theme.borderHex))
+            if (normalStrokePx > 0) {
+                if (theme == UiTheme.DOT_STYLE) {
+                    setStroke(normalStrokePx, Color.parseColor(theme.borderHex), 4f * density, 4f * density)
+                } else {
+                    setStroke(normalStrokePx, Color.parseColor(theme.borderHex))
+                }
+            }
+        }
+        val normalDrawable: Drawable = if (theme == UiTheme.BRUTALIST) {
+            val shadow = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 0f
+                setColor(Color.BLACK)
+            }
+            val off = (4f * density).toInt()
+            android.graphics.drawable.LayerDrawable(arrayOf(shadow, normalCore)).apply {
+                setLayerInset(0, off, off, 0, 0)
+                setLayerInset(1, 0, 0, off, off)
+            }
+        } else {
+            normalCore
         }
 
         return StateListDrawable().apply {
@@ -229,28 +298,58 @@ class ThemeManager(context: Context) {
             val canvas = Canvas(tile)
             canvas.drawColor(Color.BLACK)
             val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#2A2A2D")
+                color = Color.parseColor("#333333")
             }
-            canvas.drawCircle(step / 2f, step / 2f, (1.4f * density).coerceAtLeast(1.5f), dotPaint)
+            canvas.drawCircle(step / 2f, step / 2f, (1f * density).coerceAtLeast(1f), dotPaint)
             return ShapeDrawable(RectShape()).apply {
                 paint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
             }
         }
+        if (theme == UiTheme.GLASS) {
+            return object : Drawable() {
+                private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                override fun draw(canvas: Canvas) {
+                    val b = bounds
+                    val w = b.width().toFloat().coerceAtLeast(1f)
+                    val h = b.height().toFloat().coerceAtLeast(1f)
+                    canvas.drawColor(Color.parseColor("#0E1320"))
+                    val radiusBase = maxOf(w, h)
+                    // Pink glow at 18% 32%
+                    paint.shader = android.graphics.RadialGradient(
+                        b.left + w * 0.18f, b.top + h * 0.32f, radiusBase * 0.45f,
+                        Color.argb(199, 235, 65, 130), Color.TRANSPARENT, Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(b, paint)
+                    // Violet glow at 82% 28%
+                    paint.shader = android.graphics.RadialGradient(
+                        b.left + w * 0.82f, b.top + h * 0.28f, radiusBase * 0.45f,
+                        Color.argb(191, 115, 70, 245), Color.TRANSPARENT, Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(b, paint)
+                    // Cyan glow at 50% 98%
+                    paint.shader = android.graphics.RadialGradient(
+                        b.left + w * 0.50f, b.top + h * 0.98f, radiusBase * 0.42f,
+                        Color.argb(166, 0, 195, 220), Color.TRANSPARENT, Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(b, paint)
+                    paint.shader = null
+                }
+                override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+                override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+                @Deprecated("Deprecated in Java")
+                override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
+            }
+        }
         val colors = when (theme) {
             UiTheme.SOFT_DARK -> intArrayOf(
-                Color.parseColor("#03060F"),
-                Color.parseColor("#091E2C"),
-                Color.parseColor("#0B3A78")
-            )
-            UiTheme.GLASS -> intArrayOf(
-                Color.parseColor("#2A124C"),
-                Color.parseColor("#16154A"),
-                Color.parseColor("#0B2A4A")
+                Color.parseColor("#04100F"),
+                Color.parseColor("#05121C"),
+                Color.parseColor("#071925")
             )
             UiTheme.SYNTHWAVE -> intArrayOf(
-                Color.parseColor("#1B0B38"),
-                Color.parseColor("#2D1057"),
-                Color.parseColor("#120728")
+                Color.parseColor("#1A0B2E"),
+                Color.parseColor("#35145B"),
+                Color.parseColor("#1A0B2E")
             )
             else -> {
                 val c = Color.parseColor(theme.bgHex)
