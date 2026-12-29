@@ -100,7 +100,7 @@ object SiteProfileManager {
                 inputMode = InputMode.SPATIAL_DPAD,
                 extraCss = """
                     html, body { max-width: 100vw !important; overflow-x: hidden !important; }
-                    img, video, iframe { max-width: 100% !important; }
+                    img, iframe { max-width: 100% !important; }
                 """.trimIndent()
             )
         }
@@ -115,7 +115,11 @@ object SiteProfileManager {
         if (profile.inputMode == InputMode.CURSOR) return
 
         val sb = StringBuilder()
-        sb.append("(function(){if(window.__streamTvOpt)return;window.__streamTvOpt=true;")
+        sb.append("(function(){")
+        sb.append("try{document.documentElement.style.setProperty('--sdtv-accent',")
+        sb.append(org.json.JSONObject.quote(focusAccentHex))
+        sb.append(");}catch(e){}")
+        sb.append("if(window.__streamTvOpt)return;window.__streamTvOpt=true;")
 
         if (profile.extraCss.isNotBlank()) {
             val safeCss = org.json.JSONObject.quote(profile.extraCss)
@@ -198,12 +202,38 @@ object SiteProfileManager {
 
     private val SPATIAL_NAV_JS = """
         var focusStyle = document.createElement('style');
-        focusStyle.textContent = '.streamtv-focus { outline: 3.5px solid __ACCENT__ !important; outline-offset: 3px !important; box-shadow: 0 0 0 6px __ACCENT__42, 0 8px 24px rgba(0,0,0,0.45) !important; transform: scale(1.03); transition: transform 0.12s ease; z-index: 9999 !important; } @media (prefers-reduced-motion: reduce) { .streamtv-focus { transform: none; transition: none; } }';
+        focusStyle.textContent = ':root { --sdtv-accent: __ACCENT__; } .streamtv-focus { z-index: 9999 !important; } #sdtv-focus-ring { position: fixed; pointer-events: none; z-index: 2147483646; border: 3.5px solid var(--sdtv-accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--sdtv-accent) 26%, transparent), 0 8px 24px rgba(0,0,0,0.42); border-radius: 10px; transition: transform 0.1s ease, width 0.1s ease, height 0.1s ease, opacity 0.12s ease; will-change: transform; opacity: 0; } @media (prefers-reduced-motion: reduce) { #sdtv-focus-ring { transition: none; } }';
         (document.head || document.documentElement).appendChild(focusStyle);
+
+        var ringEl = document.getElementById('sdtv-focus-ring');
+        if (!ringEl) {
+            ringEl = document.createElement('div');
+            ringEl.id = 'sdtv-focus-ring';
+            (document.body || document.documentElement).appendChild(ringEl);
+        }
+
+        function updateRing(el) {
+            if (!ringEl) return;
+            if (!el || !el.ownerDocument || !el.ownerDocument.contains(el)) {
+                ringEl.style.opacity = '0';
+                return;
+            }
+            var r = rectInTop(el);
+            if (r.width < 8 || r.height < 8) {
+                ringEl.style.opacity = '0';
+                return;
+            }
+            ringEl.style.transform = 'translate3d(' + Math.round(r.left - 3) + 'px,' + Math.round(r.top - 3) + 'px,0)';
+            ringEl.style.width = Math.round(r.width + 6) + 'px';
+            ringEl.style.height = Math.round(r.height + 6) + 'px';
+            ringEl.style.opacity = '1';
+        }
 
         var currentEl = null;
         var lastNonModalEl = null;
         var wasInModal = false;
+        var lastHorizontalX = null;
+        var focusByUrl = {};
 
         var focusableSelector = 'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [data-testid*="card"], [data-testid*="season"], [data-testid*="episode"], [data-testid*="button"], [onclick], [tabindex]:not([tabindex="-1"]), input, select, textarea, video';
 
@@ -349,6 +379,14 @@ object SiteProfileManager {
                     currentEl.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
                 } catch(e) {}
                 try { currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch(e) {}
+                try {
+                    var key = currentEl.getAttribute('href') || currentEl.getAttribute('aria-label') || (currentEl.textContent || '').trim().slice(0, 40);
+                    if (key) focusByUrl[location.href] = key;
+                } catch(e) {}
+                updateRing(currentEl);
+                setTimeout(function() { if (currentEl === el) updateRing(el); }, 180);
+            } else {
+                updateRing(null);
             }
         }
 
@@ -367,9 +405,24 @@ object SiteProfileManager {
             var items = getFocusables();
             if (!items.length) return;
             if (!currentEl || !currentEl.ownerDocument.contains(currentEl) || (scope.isModal && !scope.root.contains(currentEl))) {
-                setFocus(items[0]);
+                var saved = focusByUrl[location.href];
+                var restored = null;
+                if (saved) {
+                    for (var i = 0; i < items.length; i++) {
+                        var k = items[i].getAttribute('href') || items[i].getAttribute('aria-label') || (items[i].textContent || '').trim().slice(0, 40);
+                        if (k === saved) { restored = items[i]; break; }
+                    }
+                }
+                setFocus(restored || items[0]);
+            } else {
+                updateRing(currentEl);
             }
         }
+
+        ['popstate', 'hashchange', 'pageshow', 'resize'].forEach(function(ev) {
+            window.addEventListener(ev, function() { setTimeout(syncFocusToActiveScreen, 120); });
+        });
+        window.addEventListener('scroll', function() { if (currentEl) updateRing(currentEl); }, { passive: true });
 
         var moTimer = null;
         try {
@@ -380,37 +433,51 @@ object SiteProfileManager {
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch(e) {}
 
-        // WICG / js-spatial-navigation / lrud-spatial edge-to-edge + overlap scoring
-        function scoreCandidate(cur, r, dir) {
-            var primaryGap = -1;
+        // Center-based half-plane scoring with tiny-button penalty, semantic bonus, and column memory
+        function scoreCandidate(cur, r, el, dir) {
+            var curCx = cur.left + cur.width / 2, curCy = cur.top + cur.height / 2;
+            var rCx = r.left + r.width / 2, rCy = r.top + r.height / 2;
+            var primaryGap = 0;
             var overlap = 0;
             var crossGap = 0;
+
             if (dir === 'RIGHT') {
-                if (r.left < cur.right - 6) return Infinity;
-                primaryGap = Math.max(0, r.left - cur.right);
+                if (rCx <= curCx + 4) return Infinity;
+                primaryGap = (r.left >= cur.right) ? (r.left - cur.right) : (rCx - curCx) * 0.35;
                 overlap = Math.max(0, Math.min(cur.bottom, r.bottom) - Math.max(cur.top, r.top));
                 crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.top - cur.bottom), Math.abs(cur.top - r.bottom));
             } else if (dir === 'LEFT') {
-                if (r.right > cur.left + 6) return Infinity;
-                primaryGap = Math.max(0, cur.left - r.right);
+                if (rCx >= curCx - 4) return Infinity;
+                primaryGap = (cur.left >= r.right) ? (cur.left - r.right) : (curCx - rCx) * 0.35;
                 overlap = Math.max(0, Math.min(cur.bottom, r.bottom) - Math.max(cur.top, r.top));
                 crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.top - cur.bottom), Math.abs(cur.top - r.bottom));
             } else if (dir === 'DOWN') {
-                if (r.top < cur.bottom - 6) return Infinity;
-                primaryGap = Math.max(0, r.top - cur.bottom);
+                if (rCy <= curCy + 4) return Infinity;
+                primaryGap = (r.top >= cur.bottom) ? (r.top - cur.bottom) : (rCy - curCy) * 0.35;
                 overlap = Math.max(0, Math.min(cur.right, r.right) - Math.max(cur.left, r.left));
                 crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.left - cur.right), Math.abs(cur.left - r.right));
             } else if (dir === 'UP') {
-                if (r.bottom > cur.top + 6) return Infinity;
-                primaryGap = Math.max(0, cur.top - r.bottom);
+                if (rCy >= curCy - 4) return Infinity;
+                primaryGap = (cur.top >= r.bottom) ? (cur.top - r.bottom) : (curCy - rCy) * 0.35;
                 overlap = Math.max(0, Math.min(cur.right, r.right) - Math.max(cur.left, r.left));
                 crossGap = overlap > 0 ? 0 : Math.min(Math.abs(r.left - cur.right), Math.abs(cur.left - r.right));
             }
-            var alignmentPenalty = overlap > 0 ? 0 : (crossGap * 2.8 + 40);
+
+            var targetX = (lastHorizontalX !== null && (dir === 'UP' || dir === 'DOWN')) ? lastHorizontalX : curCx;
+            var alignmentPenalty = overlap > 0 ? 0 : (crossGap * 2.4 + 36);
             var centerDelta = (dir === 'LEFT' || dir === 'RIGHT')
-                ? Math.abs((r.top + r.height / 2) - (cur.top + cur.height / 2)) * 0.25
-                : Math.abs((r.left + r.width / 2) - (cur.left + cur.width / 2)) * 0.25;
-            return primaryGap + alignmentPenalty + centerDelta;
+                ? Math.abs(rCy - curCy) * 0.35
+                : Math.abs(rCx - targetX) * 0.30;
+
+            var tinyPenalty = (r.width < 32 && r.height < 32) ? 120 : 0;
+            var semanticBonus = 0;
+            try {
+                if (el.tagName === 'VIDEO' || (r.width >= 140 && r.height >= 80)) semanticBonus -= 35;
+                if (el.tagName === 'A' && el.querySelector && el.querySelector('h1,h2,h3')) semanticBonus -= 45;
+                if (el.getAttribute('type') === 'submit') semanticBonus -= 25;
+            } catch(e) {}
+
+            return primaryGap + alignmentPenalty + centerDelta + tinyPenalty + semanticBonus;
         }
 
         window.__streamTvGetTapPoint = function() {
@@ -475,7 +542,7 @@ object SiteProfileManager {
                 var el = items[i];
                 if (el === currentEl) continue;
                 var r = rectInTop(el);
-                var score = scoreCandidate(cur, r, dir);
+                var score = scoreCandidate(cur, r, el, dir);
                 if (score < bestScore) {
                     bestScore = score;
                     best = el;
@@ -483,6 +550,10 @@ object SiteProfileManager {
             }
 
             if (best) {
+                if (dir === 'LEFT' || dir === 'RIGHT') {
+                    var br = rectInTop(best);
+                    lastHorizontalX = br.left + br.width / 2;
+                }
                 setFocus(best);
                 return 'MOVED';
             }
@@ -493,14 +564,17 @@ object SiteProfileManager {
                 } else {
                     window.scrollBy({ top: 320, behavior: 'smooth' });
                 }
+                setTimeout(syncFocusToActiveScreen, 350);
                 return 'MOVED';
             } else if (dir === 'UP') {
                 if (scroller && scroller.scrollTop > 2) {
                     scroller.scrollBy({ top: -320, behavior: 'smooth' });
+                    setTimeout(syncFocusToActiveScreen, 350);
                     return 'MOVED';
                 }
                 if (window.scrollY > 2) {
                     window.scrollBy({ top: -320, behavior: 'smooth' });
+                    setTimeout(syncFocusToActiveScreen, 350);
                     return 'MOVED';
                 }
                 return scope.isModal ? 'MOVED' : 'AT_TOP';

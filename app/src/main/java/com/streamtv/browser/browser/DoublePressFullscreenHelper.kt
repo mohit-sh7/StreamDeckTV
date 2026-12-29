@@ -74,8 +74,12 @@ object DoublePressFullscreenHelper {
         private val detector = Detector()
         private var pendingRunnable: Runnable? = null
 
-        fun handleOkDown(repeatCount: Int, isVideoPlaying: Boolean): Boolean {
-            return when (detector.onOkDown(System.currentTimeMillis(), repeatCount, isVideoPlaying)) {
+        fun handleOkDown(
+            repeatCount: Int,
+            isVideoPlaying: Boolean,
+            nowMs: Long = System.currentTimeMillis()
+        ): Boolean {
+            return when (detector.onOkDown(nowMs, repeatCount, isVideoPlaying)) {
                 Detector.Outcome.IGNORE_REPEAT -> true
                 Detector.Outcome.IMMEDIATE_SINGLE -> {
                     cancelPending()
@@ -158,21 +162,50 @@ object DoublePressFullscreenHelper {
             window.__sdtvFsTarget=null; window.__sdtvFsPrev=null;
             return 'exited_css';
           }
-          var fsBtn=document.querySelector(
-            '.ytp-fullscreen-button, button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i], [data-testid*="fullscreen" i], .vjs-fullscreen-control'
-          );
+          function findBestVideo(doc){
+            var best=null, bestArea=0;
+            try{
+              doc.querySelectorAll('video').forEach(function(v){
+                if(v.paused || v.ended) return;
+                var r=v.getBoundingClientRect();
+                if(r.width<$MIN_MAIN_VIDEO_WIDTH || r.height<$MIN_MAIN_VIDEO_HEIGHT) return;
+                if(v.muted && r.width<480) return;
+                var area=r.width*r.height;
+                if(area>bestArea){ bestArea=area; best=v; }
+              });
+              doc.querySelectorAll('iframe').forEach(function(f){
+                try{
+                  if(f.contentDocument){
+                    var sub=findBestVideo(f.contentDocument);
+                    if(sub && sub.area>bestArea){ bestArea=sub.area; best=sub.v; }
+                  }
+                }catch(e){}
+              });
+            }catch(e){}
+            return best ? {v:best, area:bestArea} : null;
+          }
+          function findFsButton(doc){
+            var sel='.ytp-fullscreen-button, button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i], [data-testid*="fullscreen" i], .vjs-fullscreen-control';
+            var b=doc.querySelector(sel);
+            if(b) return b;
+            var iframes=doc.querySelectorAll('iframe');
+            for(var i=0;i<iframes.length;i++){
+              try{
+                if(iframes[i].contentDocument){
+                  var sub=findFsButton(iframes[i].contentDocument);
+                  if(sub) return sub;
+                }
+              }catch(e){}
+            }
+            return null;
+          }
+          var fsBtn=findFsButton(document);
           if(fsBtn){
             try{ fsBtn.click(); return 'clicked_button'; }catch(e){}
           }
-          var best=null, bestArea=0;
-          document.querySelectorAll('video').forEach(function(v){
-            if(v.paused || v.ended) return;
-            var r=v.getBoundingClientRect();
-            if(r.width<$MIN_MAIN_VIDEO_WIDTH || r.height<$MIN_MAIN_VIDEO_HEIGHT) return;
-            if(v.muted && r.width<480) return;
-            var area=r.width*r.height;
-            if(area>bestArea){ bestArea=area; best=v; }
-          });
+          var bestEntry=findBestVideo(document);
+          var best=bestEntry ? bestEntry.v : null;
+          var bestArea=bestEntry ? bestEntry.area : 0;
           if(!best){
             document.querySelectorAll('iframe').forEach(function(f){
               var r=f.getBoundingClientRect();

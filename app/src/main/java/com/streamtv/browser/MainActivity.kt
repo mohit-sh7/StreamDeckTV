@@ -764,6 +764,64 @@ class MainActivity : AppCompatActivity() {
 
     private var okHintShows = 0
     private var okKeyController: DoublePressFullscreenHelper.OkKeyController? = null
+    @Volatile
+    private var cachedVideoPlaying = false
+    private val videoPollRunnable = object : Runnable {
+        override fun run() {
+            val wv = currentVisibleWebView()
+            if (wv != null && !isFinishing) {
+                DoublePressFullscreenHelper.detectPlayingVideo(wv) { playing ->
+                    cachedVideoPlaying = playing
+                }
+            } else {
+                cachedVideoPlaying = false
+            }
+            toolbarHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    private fun performSpatialTapOn(wv: WebView) {
+        SiteProfileManager.dispatchSpatialTap(
+            wv,
+            onTap = { cssX, cssY, vw, vh ->
+                val px = (cssX / vw) * wv.width.toFloat()
+                val py = (cssY / vh) * wv.height.toFloat()
+                val now = android.os.SystemClock.uptimeMillis()
+                val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, px, py, 0)
+                val up = android.view.MotionEvent.obtain(now, now + 45, android.view.MotionEvent.ACTION_UP, px, py, 0)
+                wv.dispatchTouchEvent(down)
+                wv.dispatchTouchEvent(up)
+                down.recycle()
+                up.recycle()
+            },
+            onFallbackClick = {
+                SiteProfileManager.triggerSpatialClickFallback(wv)
+            }
+        )
+    }
+
+    private fun handleWebOkPress(wv: WebView, keyCode: Int, repeatCount: Int): Boolean {
+        val nowMs = System.currentTimeMillis()
+        val playing = cachedVideoPlaying
+        if (playing && repeatCount == 0 && okHintShows < DoublePressFullscreenHelper.MAX_HINT_SHOWS) {
+            okHintShows++
+            Toast.makeText(this, DoublePressFullscreenHelper.HINT_MESSAGE, Toast.LENGTH_SHORT).show()
+        }
+        val ctrl = okKeyController ?: DoublePressFullscreenHelper.OkKeyController(
+            onSingleOk = {
+                val curWv = currentVisibleWebView() ?: return@OkKeyController
+                if (currentInputMode == SiteProfileManager.InputMode.CURSOR) {
+                    binding.cursorLayout.handleKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                } else {
+                    performSpatialTapOn(curWv)
+                }
+            },
+            onDoubleOkFullscreen = {
+                currentVisibleWebView()?.let { DoublePressFullscreenHelper.toggleFullscreen(it) }
+            }
+        ).also { okKeyController = it }
+        return ctrl.handleOkDown(repeatCount, isVideoPlaying = playing, nowMs = nowMs)
+    }
 
     private fun openTvReaderMode() {
         val wv = currentVisibleWebView() ?: run {
@@ -3064,30 +3122,9 @@ class MainActivity : AppCompatActivity() {
             when (currentInputMode) {
                 SiteProfileManager.InputMode.CURSOR -> {
                     if (event.action == KeyEvent.ACTION_DOWN &&
-                        (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) &&
-                        event.repeatCount == 0
+                        (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)
                     ) {
-                        DoublePressFullscreenHelper.detectPlayingVideo(wv) { playing ->
-                            if (playing) {
-                                if (okHintShows < DoublePressFullscreenHelper.MAX_HINT_SHOWS) {
-                                    okHintShows++
-                                    Toast.makeText(this, DoublePressFullscreenHelper.HINT_MESSAGE, Toast.LENGTH_SHORT).show()
-                                }
-                                val keyCode = event.keyCode
-                                val ctrl = okKeyController ?: DoublePressFullscreenHelper.OkKeyController(
-                                    onSingleOk = {
-                                        binding.cursorLayout.handleKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-                                    },
-                                    onDoubleOkFullscreen = {
-                                        currentVisibleWebView()?.let { DoublePressFullscreenHelper.toggleFullscreen(it) }
-                                    }
-                                ).also { okKeyController = it }
-                                ctrl.handleOkDown(event.repeatCount, isVideoPlaying = true)
-                            } else {
-                                binding.cursorLayout.handleKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, event.keyCode))
-                            }
-                        }
-                        return true
+                        return handleWebOkPress(wv, event.keyCode, event.repeatCount)
                     }
                     if (binding.cursorLayout.handleKeyEvent(event)) return true
                 }
@@ -3098,26 +3135,9 @@ class MainActivity : AppCompatActivity() {
                         showFloatingToolbar(focusSearch = false)
                         return true
                     }
-                    if (wv != null && event.action == KeyEvent.ACTION_DOWN) {
+                    if (event.action == KeyEvent.ACTION_DOWN) {
                         if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
-                            SiteProfileManager.dispatchSpatialTap(
-                                wv,
-                                onTap = { cssX, cssY, vw, vh ->
-                                    val px = (cssX / vw) * wv.width.toFloat()
-                                    val py = (cssY / vh) * wv.height.toFloat()
-                                    val now = android.os.SystemClock.uptimeMillis()
-                                    val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, px, py, 0)
-                                    val up = android.view.MotionEvent.obtain(now, now + 45, android.view.MotionEvent.ACTION_UP, px, py, 0)
-                                    wv.dispatchTouchEvent(down)
-                                    wv.dispatchTouchEvent(up)
-                                    down.recycle()
-                                    up.recycle()
-                                },
-                                onFallbackClick = {
-                                    SiteProfileManager.triggerSpatialClickFallback(wv)
-                                }
-                            )
-                            return true
+                            return handleWebOkPress(wv, event.keyCode, event.repeatCount)
                         }
                         val dir = when (event.keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP -> "UP"
@@ -3206,6 +3226,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleBackPress() {
+        okKeyController?.cancelPending()
         // 1. Close open dialog/overlay/toolbar or fullscreen video
         if (binding.readerOverlay.visibility == View.VISIBLE) {
             closeTvReaderMode()
@@ -3281,6 +3302,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        okKeyController?.cancelPending()
+        toolbarHandler.removeCallbacks(videoPollRunnable)
         stopClock()
         pauseActiveWebMedia()
         saveTabsState()
@@ -3321,6 +3344,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         openingInternalScreen = false
         remoteStopHandler.removeCallbacks(stopRemoteRunnable)
+        toolbarHandler.removeCallbacks(videoPollRunnable)
+        toolbarHandler.postDelayed(videoPollRunnable, 800L)
         startClockIfNeeded()
         val appWv = activeInstalledApp?.let { appWebViews[it.url] }
         if (appWv != null) {
