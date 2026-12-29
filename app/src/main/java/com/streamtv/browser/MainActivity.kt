@@ -2691,7 +2691,8 @@ class MainActivity : AppCompatActivity() {
             onBadgeChanged = {
                 refreshAdBlockBadge()
                 if (binding.homeContainer.visibility == View.VISIBLE) renderHome()
-            }
+            },
+            onAttachFocusRing = { attachFocusRing(it) }
         ).show()
     }
 

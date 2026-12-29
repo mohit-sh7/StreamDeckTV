@@ -33,7 +33,8 @@ class TvShieldsDialog(
     private val onReloadCurrentPage: () -> Unit,
     private val onReloadWithoutBlockingOnce: () -> Unit,
     private val onStartElementPicker: () -> Unit,
-    private val onBadgeChanged: () -> Unit
+    private val onBadgeChanged: () -> Unit,
+    private val onAttachFocusRing: ((android.view.Window) -> Unit)? = null
 ) {
     private var activeTab = 0
 
@@ -138,16 +139,25 @@ class TvShieldsDialog(
         rightPane.addView(contentScroll)
 
         lateinit var dialog: AlertDialog
-        lateinit var renderContent: () -> Unit
+        lateinit var renderContent: (restoreFocusKey: String?) -> Unit
 
         fun updateTabHighlight() {
             tabButtons.forEachIndexed { idx, btn ->
                 val selected = idx == activeTab
+                val hasFocus = btn.isFocused
                 btn.background = if (selected) {
                     GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = 10f * density
                         setColor(accent)
+                        if (hasFocus) setStroke(dp(2), textPrimary)
+                    }
+                } else if (hasFocus) {
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 10f * density
+                        setColor(surfaceColor)
+                        setStroke(dp(2), accent)
                     }
                 } else {
                     null
@@ -185,28 +195,34 @@ class TvShieldsDialog(
         }
 
         fun makeSettingRow(
+            focusKey: String,
             title: String,
             subtitle: String,
             toggleOn: Boolean? = null,
             actionLabel: String? = null,
             onClick: () -> Unit
         ): LinearLayout {
+            fun rowBg(focused: Boolean) = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 12f * density
+                setColor(surfaceColor)
+                setStroke(dp(if (focused) 2 else 1), if (focused) accent else borderColor)
+            }
             return LinearLayout(context).apply {
+                tag = focusKey
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
                 isClickable = true
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 12f * density
-                    setColor(surfaceColor)
-                    setStroke(dp(1), borderColor)
-                }
+                background = rowBg(false)
                 setPadding(dp(14), dp(11), dp(14), dp(11))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(8) }
+                setOnFocusChangeListener { v, hasFocus ->
+                    v.background = rowBg(hasFocus)
+                }
 
                 val textCol = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -242,7 +258,7 @@ class TvShieldsDialog(
             }
         }
 
-        renderContent = {
+        renderContent = { restoreFocusKey ->
             contentBox.removeAllViews()
             updateTabHighlight()
             val host = AdBlockRules.extractHost(currentPageUrl)?.removePrefix("www.") ?: ""
@@ -254,36 +270,40 @@ class TvShieldsDialog(
                     subheadingTv.text = "${adBlocker.blockedCount.get()} requests blocked in total"
 
                     contentBox.addView(makeSettingRow(
+                        focusKey = "sh_master",
                         title = "TV Shields",
                         subtitle = "Block ads and trackers on all sites",
                         toggleOn = adBlocker.isEnabled
                     ) {
                         adBlocker.isEnabled = !adBlocker.isEnabled
                         onBadgeChanged()
-                        renderContent()
+                        renderContent("sh_master")
                     })
                     if (host.isNotEmpty()) {
                         val siteOff = adBlocker.isSiteDisabled(host)
                         contentBox.addView(makeSettingRow(
+                            focusKey = "sh_site",
                             title = "This site: $host",
                             subtitle = "Turn off only for this website",
                             toggleOn = !siteOff
                         ) {
                             adBlocker.setSiteDisabled(host, !siteOff)
                             onReloadCurrentPage()
-                            renderContent()
+                            renderContent("sh_site")
                         })
                     }
                     contentBox.addView(makeSettingRow(
+                        focusKey = "sh_strength",
                         title = "Blocking strength: ${if (adBlocker.isAggressiveMode) "Aggressive" else "Standard"}",
                         subtitle = if (adBlocker.isAggressiveMode) "Also blocks ads from the site itself" else "Skips generic hiding on search engines",
                         actionLabel = "Change"
                     ) {
                         adBlocker.isAggressiveMode = !adBlocker.isAggressiveMode
-                        renderContent()
+                        renderContent("sh_strength")
                     })
                     if (host.isNotEmpty()) {
                         contentBox.addView(makeSettingRow(
+                            focusKey = "sh_bypass",
                             title = "Page not working?",
                             subtitle = "Reload without blocking for this visit only",
                             actionLabel = "Reload"
@@ -293,15 +313,17 @@ class TvShieldsDialog(
                         })
                     }
                     contentBox.addView(makeSettingRow(
+                        focusKey = "sh_reset",
                         title = "Reset counter",
                         subtitle = "Currently ${adBlocker.blockedCount.get()}",
                         actionLabel = "Reset"
                     ) {
                         adBlocker.resetCount()
                         onBadgeChanged()
-                        renderContent()
+                        renderContent("sh_reset")
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "sh_pick_manual",
                         title = "Hide an element",
                         subtitle = if (host.isNotEmpty()) "Add a $host##selector rule" else "Open a page first",
                         actionLabel = "Pick"
@@ -326,6 +348,7 @@ class TvShieldsDialog(
                             .show()
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "sh_pick_live",
                         title = "Interactive element picker",
                         subtitle = "Highlight & tap an element on the page",
                         actionLabel = "Start"
@@ -334,6 +357,7 @@ class TvShieldsDialog(
                         onStartElementPicker()
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "sh_undo",
                         title = "Undo last hidden element",
                         subtitle = "Removes your most recent host##selector rule",
                         actionLabel = "Undo"
@@ -371,6 +395,7 @@ class TvShieldsDialog(
                     subheadingTv.text = "Last updated: $updatedText"
 
                     contentBox.addView(makeSettingRow(
+                        focusKey = "li_update",
                         title = "Update lists now",
                         subtitle = "Get the newest blocking rules over HTTPS",
                         actionLabel = "Update"
@@ -380,25 +405,28 @@ class TvShieldsDialog(
                             adBlocker.rebuildEngineAsync()
                             (context as? Activity)?.runOnUiThread {
                                 Toast.makeText(context, "Updated $ok list(s), $errs failed", Toast.LENGTH_SHORT).show()
-                                renderContent()
+                                renderContent("li_update")
                             }
                         }
                     })
 
                     lm.getStatuses().forEach { st ->
                         val errPart = st.lastError?.let { " · ⚠ $it" } ?: ""
+                        val key = "li_${st.spec.id}"
                         contentBox.addView(makeSettingRow(
+                            focusKey = key,
                             title = st.spec.name,
                             subtitle = "${st.spec.category} · ${st.ruleCount} rules · ${st.spec.license}$errPart",
                             toggleOn = st.enabled
                         ) {
                             lm.setListEnabled(st.spec.id, !st.enabled)
                             adBlocker.rebuildEngineAsync()
-                            renderContent()
+                            renderContent(key)
                         })
                     }
 
                     contentBox.addView(makeSettingRow(
+                        focusKey = "li_add_url",
                         title = "Add filter list by HTTPS URL",
                         subtitle = "Validated & rolled back on error",
                         actionLabel = "+ Add"
@@ -421,12 +449,13 @@ class TvShieldsDialog(
                                     if (ok) "Added list" else "Enter a valid unique https:// URL",
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                renderContent()
+                                renderContent("li_add_url")
                             }
                             .setNegativeButton("Cancel", null)
                             .show()
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "li_import",
                         title = "Paste EasyList / custom rules",
                         subtitle = "Preserves optioned & @@ exception rules",
                         actionLabel = "Import"
@@ -446,6 +475,7 @@ class TvShieldsDialog(
                             .show()
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "li_domains",
                         title = "Custom blocked domains",
                         subtitle = "${adBlocker.getCustomDomains().size} domain(s) blocked manually",
                         actionLabel = "Manage"
@@ -458,7 +488,7 @@ class TvShieldsDialog(
                             .setView(input)
                             .setPositiveButton("Add") { _, _ ->
                                 adBlocker.addCustomDomain(input.text.toString())
-                                renderContent()
+                                renderContent("li_domains")
                             }
                             .setNegativeButton("Close", null)
                             .show()
@@ -469,44 +499,49 @@ class TvShieldsDialog(
                     subheadingTv.text = "Control tracking protection and pop-ups"
 
                     contentBox.addView(makeSettingRow(
+                        focusKey = "pr_params",
                         title = "Strip tracking params",
                         subtitle = "Removes fbclid, gclid, msclkid, and utm_*",
                         toggleOn = adBlocker.stripTrackingParamsEnabled
                     ) {
                         adBlocker.stripTrackingParamsEnabled = !adBlocker.stripTrackingParamsEnabled
-                        renderContent()
+                        renderContent("pr_params")
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "pr_bounce",
                         title = "Skip bounce-tracking redirects",
                         subtitle = "Unwraps known redirect trackers before loading",
                         toggleOn = adBlocker.bounceRedirectSkipEnabled
                     ) {
                         adBlocker.bounceRedirectSkipEnabled = !adBlocker.bounceRedirectSkipEnabled
-                        renderContent()
+                        renderContent("pr_bounce")
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "pr_popups",
                         title = "Block unwanted pop-ups & redirects",
                         subtitle = "Keeps OAuth, sign-in, and checkout pop-ups working",
                         toggleOn = adBlocker.blockPopupsEnabled
                     ) {
                         adBlocker.blockPopupsEnabled = !adBlocker.blockPopupsEnabled
-                        renderContent()
+                        renderContent("pr_popups")
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "pr_aggr",
                         title = "Aggressive mode (1st-party ads)",
                         subtitle = "Stronger blocking; may occasionally break sites",
                         toggleOn = adBlocker.isAggressiveMode
                     ) {
                         adBlocker.isAggressiveMode = !adBlocker.isAggressiveMode
-                        renderContent()
+                        renderContent("pr_aggr")
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "pr_fp",
                         title = "Fingerprint protection (experimental)",
                         subtitle = "Off by default; normalizes CPU/memory hints",
                         toggleOn = adBlocker.fingerprintExperimentEnabled
                     ) {
                         adBlocker.fingerprintExperimentEnabled = !adBlocker.fingerprintExperimentEnabled
-                        renderContent()
+                        renderContent("pr_fp")
                     })
                 }
                 3 -> { // More options (Hotstar)
@@ -514,14 +549,16 @@ class TvShieldsDialog(
                     subheadingTv.text = "These apply only to Hotstar"
 
                     contentBox.addView(makeSettingRow(
+                        focusKey = "hs_mute",
                         title = "Mute live ads",
                         subtitle = "Lowers the interruption. Blocks nothing.",
                         toggleOn = adBlocker.isHotstarMuteLiveAdsEnabled
                     ) {
                         adBlocker.isHotstarMuteLiveAdsEnabled = !adBlocker.isHotstarMuteLiveAdsEnabled
-                        renderContent()
+                        renderContent("hs_mute")
                     })
                     contentBox.addView(makeSettingRow(
+                        focusKey = "hs_block",
                         title = "Block Hotstar ads",
                         subtitle = "Removes ad requests where possible",
                         toggleOn = adBlocker.isHotstarAdBlockEnabled
@@ -529,7 +566,7 @@ class TvShieldsDialog(
                         if (adBlocker.isHotstarAdBlockEnabled) {
                             adBlocker.isHotstarAdBlockEnabled = false
                             Toast.makeText(context, "Hotstar ad blocking turned OFF", Toast.LENGTH_SHORT).show()
-                            renderContent()
+                            renderContent("hs_block")
                         } else {
                             val warnDialog = AlertDialog.Builder(context, dialogTheme)
                                 .setTitle("Turn on Hotstar ad blocking?")
@@ -538,7 +575,7 @@ class TvShieldsDialog(
                                 .setPositiveButton("Turn on anyway") { _, _ ->
                                     adBlocker.isHotstarAdBlockEnabled = true
                                     onReloadCurrentPage()
-                                    renderContent()
+                                    renderContent("hs_block")
                                 }
                                 .create()
                             warnDialog.setOnShowListener {
@@ -568,6 +605,11 @@ class TvShieldsDialog(
                     })
                 }
             }
+            if (restoreFocusKey != null) {
+                contentBox.post {
+                    contentBox.findViewWithTag<View>(restoreFocusKey)?.requestFocus()
+                }
+            }
         }
 
         tabLabels.forEachIndexed { idx, label ->
@@ -583,12 +625,14 @@ class TvShieldsDialog(
                 ).apply { bottomMargin = dp(6) }
                 setOnClickListener {
                     activeTab = idx
-                    renderContent()
+                    renderContent(null)
                 }
                 setOnFocusChangeListener { _, hasFocus ->
                     if (hasFocus && activeTab != idx) {
                         activeTab = idx
-                        renderContent()
+                        renderContent(null)
+                    } else {
+                        updateTabHighlight()
                     }
                 }
             }
@@ -600,7 +644,7 @@ class TvShieldsDialog(
 
         outer.addView(rail)
         outer.addView(rightPane)
-        renderContent()
+        renderContent(null)
 
         dialog = AlertDialog.Builder(context, themeManager.dialogThemeRes(theme))
             .setView(outer)
@@ -612,6 +656,7 @@ class TvShieldsDialog(
                 minOf(maxW, (context.resources.displayMetrics.widthPixels * 0.92f).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            dialog.window?.let { onAttachFocusRing?.invoke(it) }
             tabButtons.firstOrNull()?.requestFocus()
         }
         dialog.show()
