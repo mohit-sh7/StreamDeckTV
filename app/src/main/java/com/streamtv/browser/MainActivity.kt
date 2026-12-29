@@ -785,9 +785,17 @@ class MainActivity : AppCompatActivity() {
             if (wv != null && !isFinishing) {
                 DoublePressFullscreenHelper.detectPlayingVideo(wv) { playing ->
                     cachedVideoPlaying = playing
+                    if (playing || customVideoView != null) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
                 }
             } else {
                 cachedVideoPlaying = false
+                if (customVideoView == null) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
             }
             toolbarHandler.postDelayed(this, 1000L)
         }
@@ -2484,7 +2492,8 @@ class MainActivity : AppCompatActivity() {
             handleBackPress()
             return
         }
-        if (binding.readerOverlay.visibility != View.VISIBLE &&
+        if (currentInputMode == SiteProfileManager.InputMode.CURSOR &&
+            binding.readerOverlay.visibility != View.VISIBLE &&
             binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
             binding.designPickerOverlay.visibility != View.VISIBLE &&
             binding.onboardingOverlay.visibility != View.VISIBLE &&

@@ -11,8 +11,8 @@ android {
         applicationId = "com.streamtv.browser"
         minSdk = 24
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.6.8"
+        versionCode = 19
+        versionName = "1.6.9"
     }
 
     signingConfigs {
