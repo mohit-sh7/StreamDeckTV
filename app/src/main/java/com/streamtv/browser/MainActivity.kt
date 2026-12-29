@@ -645,14 +645,7 @@ class MainActivity : AppCompatActivity() {
         val theme = themeManager.currentTheme
         val density = resources.displayMetrics.density
         val textPrimary = Color.parseColor(theme.textPrimaryHex)
-        val activeTextColor = when {
-            theme == ThemeManager.UiTheme.LIVE_TILES ||
-                theme == ThemeManager.UiTheme.SWISS ||
-                theme == ThemeManager.UiTheme.PAPER ||
-                theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
-            theme == ThemeManager.UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
-            else -> Color.BLACK
-        }
+        val activeTextColor = themeManager.activeTextColor(theme)
 
         SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
         binding.tvHomeSearchPrompt.text = "Search ${active.label} or type a URL"
@@ -715,14 +708,7 @@ class MainActivity : AppCompatActivity() {
         val theme = themeManager.currentTheme
         val density = resources.displayMetrics.density
         val textPrimary = Color.parseColor(theme.textPrimaryHex)
-        val activeTextColor = when {
-            theme == ThemeManager.UiTheme.LIVE_TILES ||
-                theme == ThemeManager.UiTheme.SWISS ||
-                theme == ThemeManager.UiTheme.PAPER ||
-                theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
-            theme == ThemeManager.UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
-            else -> Color.BLACK
-        }
+        val activeTextColor = themeManager.activeTextColor(theme)
         binding.navForYou.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = !homeFilterStreaming)
         binding.navForYou.setTextColor(if (!homeFilterStreaming) activeTextColor else textPrimary)
         binding.navStreaming.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = homeFilterStreaming)
@@ -770,9 +756,7 @@ class MainActivity : AppCompatActivity() {
         binding.searchProviderGroup.background = themeManager.createSurfaceDrawable(theme, density)
         updateSearchEngineUi()
 
-        val isSidebarLayout = theme == ThemeManager.UiTheme.ONE_HAND_SOFT ||
-            theme == ThemeManager.UiTheme.TERMINAL ||
-            theme == ThemeManager.UiTheme.SWISS
+        val isSidebarLayout = theme.railHex != null
         val isDotStyle = theme == ThemeManager.UiTheme.DOT_STYLE
         val isCinemaOrConsole = theme == ThemeManager.UiTheme.CINEMA_ROWS ||
             theme == ThemeManager.UiTheme.CONSOLE
@@ -2165,14 +2149,7 @@ class MainActivity : AppCompatActivity() {
         val theme = themeManager.currentTheme
         val density = resources.displayMetrics.density
         val textPrimary = Color.parseColor(theme.textPrimaryHex)
-        val activeTextColor = when {
-            theme == ThemeManager.UiTheme.LIVE_TILES ||
-                theme == ThemeManager.UiTheme.SWISS ||
-                theme == ThemeManager.UiTheme.PAPER ||
-                theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
-            theme == ThemeManager.UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
-            else -> Color.BLACK
-        }
+        val activeTextColor = themeManager.activeTextColor(theme)
         binding.btnHomeQr.text = if (running) "QR • ON" else "QR"
         binding.btnHomeQr.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = running)
         binding.btnHomeQr.setTextColor(if (running) activeTextColor else textPrimary)

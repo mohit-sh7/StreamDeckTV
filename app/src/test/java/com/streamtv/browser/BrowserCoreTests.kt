@@ -166,6 +166,38 @@ class BrowserCoreTests {
     }
 
     @Test
+    fun `theme tokens match the design spec`() {
+        fun tokens(t: ThemeManager.UiTheme) = listOf(
+            t.bgHex, t.surfaceHex, t.borderHex, t.accentHex, t.textPrimaryHex, t.textSecondaryHex,
+            t.cornerDp.toInt().toString(), t.borderWidthDp.toInt().toString(), t.activeTextHex
+        ).joinToString(" ")
+        val expected = mapOf(
+            "soft_dark" to "#05121C #142A3C #34506A #2FD57A #FFFFFF #B9C6D3 18 1 #03150B",
+            "dot_style" to "#000000 #111111 #444444 #FF3B30 #FFFFFF #FF6B62 28 1 #000000",
+            "glass" to "#0E1320 #1FFFFFFF #47FFFFFF #8B6CFF #FFFFFF #C8CEF0 24 1 #0D0620",
+            "material" to "#141218 #211F26 #49454F #D0BCFF #E6E0E9 #CAC4D0 20 1 #21005D",
+            "live_tiles" to "#101010 #222222 #444444 #FFB900 #FFFFFF #B8B8B8 4 1 #000000",
+            "cinema_rows" to "#0F0F10 #1F1F22 #333338 #E5A00D #F5F5F5 #ABABAF 10 1 #1A1200",
+            "console" to "#0A1622 #122538 #24435F #80D4FF #EAF6FF #9DBBD3 14 1 #00263A",
+            "one_hand_soft" to "#10151F #1B2333 #2E3B55 #3E91FF #F2F6FF #A9B5CC 24 1 #001633",
+            "brutalist" to "#FFE500 #FFFFFF #000000 #000000 #000000 #222222 0 3 #FFE500",
+            "terminal" to "#000000 #07140A #1F6B33 #33FF66 #B8FFC8 #6FBF82 2 1 #002208",
+            "swiss" to "#FFFFFF #F4F4F2 #CFCFCB #C4170C #111111 #55554F 0 1 #FFFFFF",
+            "synthwave" to "#1A0B2E #2A1247 #6D2C91 #FF4FD8 #FFF0FC #D3AEDD 16 1 #2B0022",
+            "paper" to "#F5F0E6 #FFFBF2 #D8CFBC #2F6B4F #26231D #665F52 12 1 #FFFFFF"
+        )
+        assertEquals(expected, ThemeManager.UiTheme.values().associate { it.id to tokens(it) })
+        assertEquals(
+            setOf("soft_dark", "one_hand_soft", "terminal", "swiss"),
+            ThemeManager.UiTheme.values().filter { it.railHex != null }.map { it.id }.toSet()
+        )
+        assertEquals(
+            listOf("design_default", "bing_daily", "aurora", "sunset", "nothing_mono", "emerald"),
+            ThemeManager.WallpaperPreset.values().map { it.id }
+        )
+    }
+
+    @Test
     fun `extension match pattern checks scheme host and path separately`() {
         assertTrue(ExtensionManager.matchesPattern("https://www.youtube.com/tv", "https://*.youtube.com/tv"))
         assertFalse(ExtensionManager.matchesPattern("http://www.youtube.com/tv", "https://*.youtube.com/tv"))
