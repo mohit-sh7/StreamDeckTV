@@ -122,7 +122,7 @@ class HomeRenderer(
     private fun grid(): View = page().apply {
         addView(topNav(centered = false))
         addView(column(Gravity.CENTER_HORIZONTAL).apply {
-            addView(brandRow(17f))
+            addView(brandRow(17f), lp(WRAP, WRAP))
             addView(headline("What do you want to watch?", 32f), lp(WRAP, WRAP, top = 6, bottom = 14))
             addView(searchRow(), lp(dp(640), WRAP))
             addView(enginePills(), lp(WRAP, WRAP, top = 10))
@@ -155,10 +155,12 @@ class HomeRenderer(
             listOf("HH", "mm").forEach { pattern ->
                 addView(text("", 76f, textPrimary).also {
                     it.includeFontPadding = false
+                    it.gravity = Gravity.CENTER
                     clockViews += it to pattern
                 })
             }
-            addView(text("", 13f, textSecondary).also { clockViews += it to "EEE d MMM" }, lp(WRAP, WRAP, top = 8))
+            val date = text("", 13f, textSecondary).also { clockViews += it to "EEE d MMM" }
+            addView(date, lp(WRAP, WRAP, top = 8))
             addView(statusLabel(), lp(WRAP, WRAP, top = 2))
         }
         val right = column(Gravity.START).apply {
@@ -438,7 +440,10 @@ class HomeRenderer(
         background = dash
         focusable(this, "add")
         setOnClickListener { actions.onAddSite() }
-        addView(text("+ Add site", 13f, textPrimary).apply { gravity = Gravity.CENTER })
+        addView(text("+ Add site", 13f, textPrimary).apply {
+            gravity = Gravity.CENTER
+            maxLines = 2
+        })
     }
 
     /** Adds the always-visible "⋮" button, reached by pressing Up from the card. */

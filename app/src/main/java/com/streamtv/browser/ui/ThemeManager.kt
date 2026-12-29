@@ -159,8 +159,8 @@ class ThemeManager(context: Context) {
             fillColor = Color.parseColor(if (active) theme.accentHex else theme.surfaceHex),
             borderColor = Color.parseColor(theme.borderHex),
             borderDp = theme.borderWidthDp,
-            dashOnDp = if (dotted) 0.1f else 0f,
-            dashOffDp = if (dotted) 4f else 0f,
+            dashOnDp = if (dotted) 2f else 0f,
+            dashOffDp = if (dotted) 3f else 0f,
             glass = shadow && theme == UiTheme.GLASS,
             hardShadow = shadow && theme == UiTheme.BRUTALIST
         )
