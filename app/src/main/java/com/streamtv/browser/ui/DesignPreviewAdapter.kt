@@ -72,10 +72,7 @@ class DesignPreviewAdapter(
         holder.previewPill1.background = pillBg
         holder.previewPill2.background = themeManager.createSurfaceDrawable(item, miniScale)
 
-        val isSidebar = item == ThemeManager.UiTheme.ONE_HAND_SOFT ||
-            item == ThemeManager.UiTheme.TERMINAL ||
-            item == ThemeManager.UiTheme.SWISS ||
-            item == ThemeManager.UiTheme.DOT_STYLE
+        val isSidebar = item.railHex != null || item == ThemeManager.UiTheme.DOT_STYLE
 
         holder.previewSidebar.visibility = if (isSidebar) View.VISIBLE else View.GONE
         holder.previewBottomRow.visibility = if (isSidebar && item != ThemeManager.UiTheme.DOT_STYLE) View.GONE else View.VISIBLE
@@ -126,12 +123,7 @@ class DesignPreviewAdapter(
         holder.tvDesignName.setTextColor(Color.parseColor(activeTheme.textPrimaryHex))
         holder.tvDesignActive.visibility = if (isSelected) View.VISIBLE else View.GONE
 
-        holder.itemView.setOnClickListener { onSelect(item) }
-        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
-                .setDuration(120).start()
-        }
-    }
+        holder.itemView.setOnClickListener { onSelect(item) }    }
 
     override fun getItemCount(): Int = items.size
 }

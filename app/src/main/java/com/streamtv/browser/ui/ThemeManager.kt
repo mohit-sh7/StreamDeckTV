@@ -3,17 +3,10 @@ package com.streamtv.browser.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.ShapeDrawable
-import android.graphics.drawable.StateListDrawable
-import android.graphics.drawable.shapes.RectShape
 import androidx.core.content.res.ResourcesCompat
 import com.streamtv.browser.R
 import org.json.JSONObject
@@ -41,23 +34,26 @@ class ThemeManager(context: Context) {
         val textSecondaryHex: String,
         val cornerDp: Float,
         val borderWidthDp: Float,
+        val activeTextHex: String,
         val isMonospace: Boolean = false,
         val isSerif: Boolean = false,
-        val isLight: Boolean = false
+        val isLight: Boolean = false,
+        /** Left-rail colour. Non-null means the theme uses the sidebar layout. */
+        val railHex: String? = null
     ) {
-        SOFT_DARK("soft_dark", "Soft dark", "#03060F", "#1AFFFFFF", "#2EFFFFFF", "#30D178", "#F5F5F7", "#B9BDC7", 22f, 1f),
-        DOT_STYLE("dot_style", "Dot style", "#000000", "#1B1B1D", "#33FFFFFF", "#FF3B30", "#FFFFFF", "#A8A8AD", 24f, 1f),
-        GLASS("glass", "Glass", "#0B1030", "#28FFFFFF", "#48FFFFFF", "#7B5CFF", "#FFFFFF", "#D6D9E6", 22f, 1f),
-        MATERIAL("material", "Material", "#141218", "#2B2930", "#49454F", "#D0BCFF", "#E6E0E9", "#CAC4D0", 18f, 0f),
-        LIVE_TILES("live_tiles", "Live tiles", "#101418", "#0063B1", "#33FFFFFF", "#FFB900", "#FFFFFF", "#D8E8F8", 0f, 0f),
-        CINEMA_ROWS("cinema_rows", "Cinema rows", "#0B0B0B", "#232323", "#38FFFFFF", "#E5A00D", "#FFFFFF", "#B8B8B8", 6f, 0f),
-        CONSOLE("console", "Console", "#06215C", "#123A8A", "#4F7BD0", "#7FD4FF", "#FFFFFF", "#BBD4FF", 10f, 1f),
-        ONE_HAND_SOFT("one_hand_soft", "One-hand soft", "#000000", "#1C1C1F", "#30FFFFFF", "#3E91FF", "#F5F5F5", "#A1A1A6", 26f, 0f),
-        BRUTALIST("brutalist", "Brutalist", "#FFE600", "#FFFFFF", "#000000", "#000000", "#000000", "#222222", 0f, 3f, isLight = true),
-        TERMINAL("terminal", "Terminal", "#000000", "#001A08", "#33FF66", "#33FF66", "#33FF66", "#1FB84A", 0f, 1f, isMonospace = true),
-        SWISS("swiss", "Swiss", "#F4F4F2", "#E4E4E0", "#C8C8C2", "#C4160F", "#111111", "#444444", 2f, 0f, isLight = true),
-        SYNTHWAVE("synthwave", "Synthwave", "#1B0B38", "#34155F", "#27E7FF", "#FF4FD8", "#FDF0FF", "#D6B4FC", 8f, 1f),
-        PAPER("paper", "Paper", "#EFE7D8", "#FBF7EE", "#B9AD96", "#2F6B4F", "#2B241A", "#5D5242", 14f, 1f, isSerif = true, isLight = true)
+        SOFT_DARK("soft_dark", "Soft dark", "#05121C", "#142A3C", "#34506A", "#2FD57A", "#FFFFFF", "#B9C6D3", 18f, 1f, "#03150B", railHex = "#092019"),
+        DOT_STYLE("dot_style", "Dot style", "#000000", "#111111", "#444444", "#FF3B30", "#FFFFFF", "#FF6B62", 28f, 1f, "#000000"),
+        GLASS("glass", "Glass", "#0E1320", "#1FFFFFFF", "#47FFFFFF", "#8B6CFF", "#FFFFFF", "#C8CEF0", 24f, 1f, "#0D0620"),
+        MATERIAL("material", "Material", "#141218", "#211F26", "#49454F", "#D0BCFF", "#E6E0E9", "#CAC4D0", 20f, 1f, "#21005D"),
+        LIVE_TILES("live_tiles", "Live tiles", "#101010", "#222222", "#444444", "#FFB900", "#FFFFFF", "#B8B8B8", 4f, 1f, "#000000"),
+        CINEMA_ROWS("cinema_rows", "Cinema rows", "#0F0F10", "#1F1F22", "#333338", "#E5A00D", "#F5F5F5", "#ABABAF", 10f, 1f, "#1A1200"),
+        CONSOLE("console", "Console", "#0A1622", "#122538", "#24435F", "#80D4FF", "#EAF6FF", "#9DBBD3", 14f, 1f, "#00263A"),
+        ONE_HAND_SOFT("one_hand_soft", "One-hand soft", "#10151F", "#1B2333", "#2E3B55", "#3E91FF", "#F2F6FF", "#A9B5CC", 24f, 1f, "#001633", railHex = "#161E2C"),
+        BRUTALIST("brutalist", "Brutalist", "#FFE500", "#FFFFFF", "#000000", "#000000", "#000000", "#222222", 0f, 3f, "#FFE500", isLight = true),
+        TERMINAL("terminal", "Terminal", "#000000", "#07140A", "#1F6B33", "#33FF66", "#B8FFC8", "#6FBF82", 2f, 1f, "#002208", isMonospace = true, railHex = "#030B05"),
+        SWISS("swiss", "Swiss", "#FFFFFF", "#F4F4F2", "#CFCFCB", "#C4170C", "#111111", "#55554F", 0f, 1f, "#FFFFFF", isLight = true, railHex = "#F4F4F2"),
+        SYNTHWAVE("synthwave", "Synthwave", "#1A0B2E", "#2A1247", "#6D2C91", "#FF4FD8", "#FFF0FC", "#D3AEDD", 16f, 1f, "#2B0022"),
+        PAPER("paper", "Paper", "#F5F0E6", "#FFFBF2", "#D8CFBC", "#2F6B4F", "#26231D", "#665F52", 12f, 1f, "#FFFFFF", isSerif = true, isLight = true)
     }
 
     enum class WallpaperPreset(val id: String, val label: String) {
@@ -138,153 +134,99 @@ class ThemeManager(context: Context) {
 
     fun typefaceFor(theme: UiTheme): Typeface = when {
         theme == UiTheme.DOT_STYLE -> dotoFont ?: Typeface.MONOSPACE
-        theme == UiTheme.SOFT_DARK || theme == UiTheme.GLASS -> interFont ?: Typeface.SANS_SERIF
         theme.isMonospace -> Typeface.MONOSPACE
         theme.isSerif -> Typeface.SERIF
-        else -> Typeface.SANS_SERIF
+        else -> interFont ?: Typeface.SANS_SERIF
     }
 
-    fun activeTextColor(theme: UiTheme): Int = when {
-        theme == UiTheme.LIVE_TILES ||
-            theme == ThemeManager.UiTheme.SWISS ||
-            theme == ThemeManager.UiTheme.PAPER ||
-            theme == ThemeManager.UiTheme.GLASS -> Color.WHITE
-        theme == UiTheme.BRUTALIST -> Color.parseColor("#FFE600")
-        else -> Color.BLACK
+    fun activeTextColor(theme: UiTheme): Int = Color.parseColor(theme.activeTextHex)
+
+    /**
+     * Resting surface of a card, chip or panel. [active] fills it with the accent.
+     * The focus ring is drawn separately by FocusRingView.
+     */
+    fun surface(
+        theme: UiTheme,
+        density: Float,
+        active: Boolean = false,
+        radiusDp: Float = theme.cornerDp,
+        shadow: Boolean = true
+    ): SurfaceDrawable {
+        val dotted = theme == UiTheme.DOT_STYLE
+        return SurfaceDrawable(
+            density = density,
+            radiusDp = radiusDp,
+            fillColor = Color.parseColor(if (active) theme.accentHex else theme.surfaceHex),
+            borderColor = Color.parseColor(theme.borderHex),
+            borderDp = theme.borderWidthDp,
+            dashOnDp = if (dotted) 2f else 0f,
+            dashOffDp = if (dotted) 3f else 0f,
+            glass = shadow && theme == UiTheme.GLASS,
+            hardShadow = shadow && theme == UiTheme.BRUTALIST
+        )
     }
 
-    fun isLightColor(hex: String): Boolean {
-        return try {
-            val c = Color.parseColor(hex)
-            val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
-            lum > 0.6
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    fun createSurfaceDrawable(theme: UiTheme, density: Float, focused: Boolean = false): GradientDrawable {
-        val radiusPx = theme.cornerDp * density
-        val strokePx = if (focused) (2.5f * density).toInt() else (theme.borderWidthDp * density).toInt()
-        val strokeColor = if (focused) {
-            Color.parseColor(theme.accentHex)
+    fun createSurfaceDrawable(theme: UiTheme, density: Float, focused: Boolean = false): Drawable =
+        if (focused) {
+            SurfaceDrawable(
+                density, theme.cornerDp, Color.parseColor(theme.surfaceHex),
+                Color.parseColor(theme.accentHex), 2.5f
+            )
         } else {
-            Color.parseColor(theme.borderHex)
+            surface(theme, density, shadow = false)
         }
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radiusPx
-            setColor(Color.parseColor(theme.surfaceHex))
-            if (strokePx > 0) setStroke(strokePx, strokeColor)
-        }
-    }
 
     fun createInteractiveSurfaceDrawable(
         theme: UiTheme,
         density: Float,
         isActive: Boolean = false
-    ): StateListDrawable {
-        val radiusPx = theme.cornerDp * density
-        val focusStrokeColor = if (theme == UiTheme.BRUTALIST) Color.BLACK else Color.parseColor(theme.accentHex)
-        val focusFillColor = if (isActive) {
-            Color.parseColor(theme.accentHex)
-        } else {
-            Color.parseColor(theme.surfaceHex)
-        }
-        val focusedDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radiusPx
-            setColor(focusFillColor)
-            setStroke((2.5f * density).toInt(), focusStrokeColor)
-        }
-
-        val normalFillColor = if (isActive) {
-            Color.parseColor(theme.accentHex)
-        } else {
-            Color.parseColor(theme.surfaceHex)
-        }
-        val normalStrokePx = (theme.borderWidthDp * density).toInt()
-        val normalDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radiusPx
-            setColor(normalFillColor)
-            if (normalStrokePx > 0) setStroke(normalStrokePx, Color.parseColor(theme.borderHex))
-        }
-
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
-            addState(intArrayOf(android.R.attr.state_pressed), focusedDrawable)
-            addState(intArrayOf(), normalDrawable)
-        }
-    }
+    ): Drawable = surface(theme, density, active = isActive)
 
     fun dialogThemeRes(theme: UiTheme): Int =
         if (theme.isLight) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
         else android.R.style.Theme_DeviceDefault_Dialog_Alert
 
     fun createBackgroundDrawable(theme: UiTheme, density: Float = 1f): Drawable {
-        if (theme == UiTheme.DOT_STYLE) {
-            val step = (16f * density).toInt().coerceAtLeast(12)
-            val tile = Bitmap.createBitmap(step, step, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(tile)
-            canvas.drawColor(Color.BLACK)
-            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#2A2A2D")
-            }
-            canvas.drawCircle(step / 2f, step / 2f, (1.4f * density).coerceAtLeast(1.5f), dotPaint)
-            return ShapeDrawable(RectShape()).apply {
-                paint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-            }
+        val bg = Color.parseColor(theme.bgHex)
+        return when (theme) {
+            UiTheme.SOFT_DARK -> BackdropDrawable(
+                colors(listOf("#04100F", "#05121C", "#071925")),
+                listOf(Glow(0.85f, 0.05f, Color.parseColor("#1A2FD57A"), 0.55f))
+            )
+            UiTheme.DOT_STYLE -> BackdropDrawable(
+                intArrayOf(bg),
+                dotColor = Color.parseColor("#333333"),
+                dotSpacingPx = 16f * density
+            )
+            UiTheme.GLASS -> BackdropDrawable(
+                intArrayOf(bg),
+                listOf(
+                    Glow(0.18f, 0.32f, Color.argb(199, 235, 65, 130), 0.45f),
+                    Glow(0.82f, 0.28f, Color.argb(191, 115, 70, 245), 0.45f),
+                    Glow(0.50f, 0.98f, Color.argb(166, 0, 195, 220), 0.42f)
+                )
+            )
+            UiTheme.SYNTHWAVE -> BackdropDrawable(
+                colors(listOf("#1A0B2E", "#240F40", "#130822")),
+                listOf(Glow(0.5f, 0f, Color.parseColor("#40FF4FD8"), 0.6f))
+            )
+            else -> BackdropDrawable(intArrayOf(bg))
         }
-        val colors = when (theme) {
-            UiTheme.SOFT_DARK -> intArrayOf(
-                Color.parseColor("#03060F"),
-                Color.parseColor("#091E2C"),
-                Color.parseColor("#0B3A78")
-            )
-            UiTheme.GLASS -> intArrayOf(
-                Color.parseColor("#2A124C"),
-                Color.parseColor("#16154A"),
-                Color.parseColor("#0B2A4A")
-            )
-            UiTheme.SYNTHWAVE -> intArrayOf(
-                Color.parseColor("#1B0B38"),
-                Color.parseColor("#2D1057"),
-                Color.parseColor("#120728")
-            )
-            else -> {
-                val c = Color.parseColor(theme.bgHex)
-                intArrayOf(c, c)
-            }
-        }
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
     }
 
+    private fun colors(hex: List<String>): IntArray = hex.map { Color.parseColor(it) }.toIntArray()
+
     fun createGradientDrawable(preset: WallpaperPreset): GradientDrawable {
-        val colors = when (preset) {
-            WallpaperPreset.DESIGN_DEFAULT,
-            WallpaperPreset.AURORA_GRADIENT,
-            WallpaperPreset.BING_DAILY -> intArrayOf(
-                Color.parseColor("#03060F"),
-                Color.parseColor("#0D2B2E"),
-                Color.parseColor("#0B3A78")
-            )
-            WallpaperPreset.SUNSET_GRADIENT -> intArrayOf(
-                Color.parseColor("#1A0B1E"),
-                Color.parseColor("#4A153B"),
-                Color.parseColor("#8A2B3B")
-            )
-            WallpaperPreset.NOTHING_MONO -> intArrayOf(
-                Color.parseColor("#000000"),
-                Color.parseColor("#121212"),
-                Color.parseColor("#1E1E1E")
-            )
-            WallpaperPreset.EMERALD_GRADIENT -> intArrayOf(
-                Color.parseColor("#071714"),
-                Color.parseColor("#0E3B2E"),
-                Color.parseColor("#125E4A")
-            )
-        }
+        val colors = colors(
+            when (preset) {
+                WallpaperPreset.DESIGN_DEFAULT,
+                WallpaperPreset.AURORA_GRADIENT,
+                WallpaperPreset.BING_DAILY -> listOf("#03060F", "#0D2B2E", "#0B3A78")
+                WallpaperPreset.SUNSET_GRADIENT -> listOf("#1A0B1E", "#4A153B", "#8A2B3B")
+                WallpaperPreset.NOTHING_MONO -> listOf("#000000", "#121212", "#1E1E1E")
+                WallpaperPreset.EMERALD_GRADIENT -> listOf("#071714", "#0E3B2E", "#125E4A")
+            }
+        )
         return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
     }
 

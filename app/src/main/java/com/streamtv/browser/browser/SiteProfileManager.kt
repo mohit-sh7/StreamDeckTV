@@ -30,6 +30,9 @@ object SiteProfileManager {
 
     const val DESKTOP_USER_AGENT = TvWebViewFactory.DESKTOP_USER_AGENT
 
+    /** Accent of the active TV design, used for the in-page focus ring. */
+    var focusAccentHex: String = "#2FD57A"
+
     fun resolveProfile(url: String?): SiteProfile {
         val host = url?.let { Uri.parse(it).host?.lowercase() } ?: ""
         val path = url?.let { Uri.parse(it).path?.lowercase() } ?: ""
@@ -123,7 +126,8 @@ object SiteProfileManager {
         }
 
         if (profile.inputMode == InputMode.SPATIAL_DPAD) {
-            sb.append(SPATIAL_NAV_JS)
+            val accent = focusAccentHex.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#2FD57A"
+            sb.append(SPATIAL_NAV_JS.replace("__ACCENT__", accent))
         }
 
         if (profile.extraJs.isNotBlank()) {
@@ -194,7 +198,7 @@ object SiteProfileManager {
 
     private val SPATIAL_NAV_JS = """
         var focusStyle = document.createElement('style');
-        focusStyle.textContent = '.streamtv-focus { outline: 1.5px solid #FF2D2D !important; outline-offset: 2px !important; box-shadow: 0 0 10px rgba(255,255,255,0.55) !important; transform: scale(1.02); transition: transform 0.12s ease; z-index: 9999 !important; }';
+        focusStyle.textContent = '.streamtv-focus { outline: 3.5px solid __ACCENT__ !important; outline-offset: 3px !important; box-shadow: 0 0 0 6px __ACCENT__42, 0 8px 24px rgba(0,0,0,0.45) !important; transform: scale(1.03); transition: transform 0.12s ease; z-index: 9999 !important; } @media (prefers-reduced-motion: reduce) { .streamtv-focus { transform: none; transition: none; } }';
         (document.head || document.documentElement).appendChild(focusStyle);
 
         var currentEl = null;

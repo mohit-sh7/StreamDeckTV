@@ -33,6 +33,18 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      - name: Print screens
+        run: |
+          cat app/build/screens/focus.txt
+          for f in app/build/screens/*.jpg; do base64 -w 3000 "$f" | sed "s|^|SHOT $(basename $f) |"; done
+
+      - name: Upload screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: app/build/screens
+
       - name: Decode Release Keystore (if configured)
         id: keystore
         env:
