@@ -45,7 +45,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.streamtv.browser.browser.AdBlocker
 import com.streamtv.browser.browser.BackHistoryHelper
 import com.streamtv.browser.browser.BrowserUrlPolicy
@@ -64,13 +63,13 @@ import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
 import com.streamtv.browser.tv.TvChannelHelper
-import com.streamtv.browser.ui.CircleSiteAdapter
 import com.streamtv.browser.ui.DesignPreviewAdapter
 import com.streamtv.browser.ui.FocusRingView
-import com.streamtv.browser.ui.HeroCardAdapter
+import com.streamtv.browser.ui.HomeActions
+import com.streamtv.browser.ui.HomeNav
+import com.streamtv.browser.ui.HomeRenderer
+import com.streamtv.browser.ui.HomeState
 import com.streamtv.browser.ui.HistoryAdapter
-import com.streamtv.browser.ui.InstalledAppAdapter
-import com.streamtv.browser.ui.SiteLogoHelper
 import com.streamtv.browser.ui.TabsAdapter
 import com.streamtv.browser.ui.ThemeManager
 import java.text.SimpleDateFormat
@@ -91,11 +90,8 @@ class MainActivity : AppCompatActivity() {
             hideFloatingToolbar()
         }
     }
-    private lateinit var heroCardAdapter: HeroCardAdapter
-    private lateinit var circleSiteAdapter: CircleSiteAdapter
-    private lateinit var installedAppAdapter: InstalledAppAdapter
+    private lateinit var homeRenderer: HomeRenderer
 
-    private var featuredBookmark: Bookmark? = null
     private var activeInstalledApp: InstalledApp? = null
     private val appWebViews = mutableMapOf<String, WebView>()
     private var appPopupWebView: WebView? = null
@@ -107,10 +103,8 @@ class MainActivity : AppCompatActivity() {
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
         override fun run() {
-            if (themeManager.currentTheme == ThemeManager.UiTheme.DOT_STYLE &&
-                binding.homeContainer.visibility == View.VISIBLE
-            ) {
-                updateDotClockNow()
+            if (binding.homeContainer.visibility == View.VISIBLE) {
+                homeRenderer.tickClock()
                 val delayMs = 60_000L - (System.currentTimeMillis() % 60_000L)
                 clockHandler.postDelayed(this, delayMs.coerceAtLeast(1_000L))
             }
@@ -376,8 +370,8 @@ class MainActivity : AppCompatActivity() {
             if (url.isBlank()) {
                 Toast.makeText(this, "Open a webpage first to bookmark it", Toast.LENGTH_SHORT).show()
             } else {
-                val updated = storage.addBookmark(title, url)
-                circleSiteAdapter.update(updated)
+                storage.addBookmark(title, url)
+                renderHome()
                 syncTvChannel()
                 Toast.makeText(this, "Bookmarked: $title", Toast.LENGTH_SHORT).show()
             }
@@ -513,129 +507,84 @@ class MainActivity : AppCompatActivity() {
     )
 
     private fun setupHomeGrid() {
-        val bookmarks = storage.getBookmarks()
-        featuredBookmark = bookmarks.firstOrNull()
-        updateHeroSection(featuredBookmark)
+        homeRenderer = HomeRenderer(binding.homeContent, themeManager, object : HomeActions {
+            override fun onNav(item: HomeNav) {
+                when (item) {
+                    HomeNav.FOR_YOU, HomeNav.STREAMING -> {
+                        homeFilterStreaming = item == HomeNav.STREAMING
+                        renderHome()
+                    }
+                    HomeNav.SEARCH_WEB -> loadUrlInActiveTab(themeManager.currentSearchEngine.homepageUrl)
+                    HomeNav.QR -> showPhoneRemoteDialog()
+                    HomeNav.TABS -> showTabsDialog()
+                    HomeNav.EXTENSIONS -> showExtensionsDialog()
+                    HomeNav.HISTORY -> showHistoryDialog()
+                    HomeNav.DESIGN -> showThemeAndWallpaperDialog()
+                    HomeNav.TOUR -> showOnboardingTour()
+                }
+            }
 
-        val onBookmarkLongClick: (Bookmark) -> Unit = { bookmark ->
-            val options = arrayOf("Open", "Install as app", "Remove")
-            AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
-                .setTitle(bookmark.title)
-                .setItems(options) { _, which ->
-                    when (which) {
-                        0 -> loadUrlInActiveTab(bookmark.url)
-                        1 -> {
-                            val updated = storage.addInstalledApp(bookmark.title, bookmark.url, null)
-                            refreshInstalledAppsUi(updated)
-                            syncTvChannel()
-                            Toast.makeText(this, "Installed ${bookmark.title} as app", Toast.LENGTH_SHORT).show()
-                        }
-                        2 -> {
-                            val updated = storage.removeBookmark(bookmark.id)
-                            circleSiteAdapter.update(updated)
-                            syncTvChannel()
-                        }
+            override fun onSearch() = showFloatingToolbar(focusSearch = true)
+            override fun onVoice() = launchVoiceSearch()
+            override fun onEngine(engine: ThemeManager.SearchEngine) = selectSearchEngine(engine)
+            override fun onOpenUrl(url: String) = loadUrlInActiveTab(url)
+            override fun onOpenApp(app: InstalledApp) = openInstalledApp(app)
+            override fun onAppMenu(app: InstalledApp) = showAppModeMenu(app)
+            override fun onBookmarkMenu(bookmark: Bookmark) = showBookmarkMenu(bookmark)
+            override fun onAddSite() = showAddBookmarkDialog()
+        })
+        renderHome()
+    }
+
+    private fun renderHome() {
+        val streaming = homeFilterStreaming
+        homeRenderer.render(
+            HomeState(
+                bookmarks = storage.getBookmarks(),
+                apps = storage.getInstalledApps(),
+                picks = if (streaming) curatedTopPicks.filterNot { it.url.contains("spotify") } else curatedTopPicks,
+                streaming = streaming,
+                adBlockOn = adBlocker.isEnabled,
+                blockedCount = adBlocker.blockedCount.get(),
+                remoteRunning = phoneRemoteServer?.isRunning() == true
+            )
+        )
+    }
+
+    /** Shows Home with up-to-date content and, if no dialog is open, focus on an item. */
+    private fun openHomeScreen() {
+        binding.homeContainer.visibility = View.VISIBLE
+        renderHome()
+        startClockIfNeeded()
+        val overlayOpen = binding.tabsHistoryOverlay.visibility == View.VISIBLE ||
+            binding.designPickerOverlay.visibility == View.VISIBLE ||
+            binding.onboardingOverlay.visibility == View.VISIBLE
+        if (!overlayOpen) {
+            binding.homeScroll.scrollTo(0, 0)
+            binding.homeContent.post { homeRenderer.focusDefault() }
+        }
+    }
+
+    private fun showBookmarkMenu(bookmark: Bookmark) {
+        themedDialogBuilder()
+            .setTitle(bookmark.title)
+            .setItems(arrayOf("Open", "Install as app", "Remove")) { _, which ->
+                when (which) {
+                    0 -> loadUrlInActiveTab(bookmark.url)
+                    1 -> {
+                        storage.addInstalledApp(bookmark.title, bookmark.url, null)
+                        renderHome()
+                        syncTvChannel()
+                        Toast.makeText(this, "Installed ${bookmark.title} as app", Toast.LENGTH_SHORT).show()
+                    }
+                    2 -> {
+                        storage.removeBookmark(bookmark.id)
+                        renderHome()
+                        syncTvChannel()
                     }
                 }
-                .showTv()
-        }
-
-        installedAppAdapter = InstalledAppAdapter(
-            items = storage.getInstalledApps(),
-            themeManager = themeManager,
-            onClick = { app -> openInstalledApp(app) },
-            onLongClick = { app -> showAppModeMenu(app) }
-        )
-        binding.rvYourApps.apply {
-            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
-            adapter = installedAppAdapter
-        }
-        refreshInstalledAppsUi(storage.getInstalledApps())
-
-        heroCardAdapter = HeroCardAdapter(
-            items = curatedTopPicks,
-            themeManager = themeManager,
-            onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
-            onFocusChanged = { bookmark ->
-                featuredBookmark = bookmark
-                updateHeroSection(bookmark)
-            },
-            onLongClick = { bookmark ->
-                loadUrlInActiveTab(bookmark.url)
             }
-        )
-        circleSiteAdapter = CircleSiteAdapter(
-            items = bookmarks,
-            themeManager = themeManager,
-            onClick = { bookmark -> loadUrlInActiveTab(bookmark.url) },
-            onLongClick = onBookmarkLongClick,
-            onAddClick = { showAddBookmarkDialog() }
-        )
-
-        binding.rvTopPicks.apply {
-            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
-            adapter = heroCardAdapter
-        }
-        binding.rvCircleSites.apply {
-            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
-            adapter = circleSiteAdapter
-        }
-        binding.rvSidebarSites.apply {
-            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.VERTICAL, false)
-            adapter = circleSiteAdapter
-        }
-
-        binding.navForYou.setOnClickListener {
-            homeFilterStreaming = false
-            heroCardAdapter.update(curatedTopPicks)
-            binding.tvSectionTopPicks.text = "Top picks for you"
-            updateHomeFilterUi()
-        }
-        binding.navStreaming.setOnClickListener {
-            homeFilterStreaming = true
-            val streaming = curatedTopPicks.filter {
-                !it.url.contains("spotify")
-            }
-            heroCardAdapter.update(streaming)
-            binding.tvSectionTopPicks.text = "Streaming apps"
-            updateHomeFilterUi()
-        }
-        binding.navGoogle.setOnClickListener {
-            loadUrlInActiveTab(themeManager.currentSearchEngine.homepageUrl)
-        }
-        binding.btnHomeSearch.setOnClickListener {
-            showFloatingToolbar(focusSearch = true)
-        }
-        binding.btnHomeVoice.setOnClickListener {
-            launchVoiceSearch()
-        }
-        binding.btnHomeQr.setOnClickListener {
-            showPhoneRemoteDialog()
-        }
-        binding.btnHomeTabs.setOnClickListener {
-            showTabsDialog()
-        }
-        binding.btnHomeExt.setOnClickListener {
-            showExtensionsDialog()
-        }
-        binding.btnHomeHistory.setOnClickListener {
-            showHistoryDialog()
-        }
-        binding.btnHomeTheme.setOnClickListener {
-            showThemeAndWallpaperDialog()
-        }
-        binding.btnHomeTour.setOnClickListener {
-            showOnboardingTour()
-        }
-        binding.pillEngineGoogle.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.GOOGLE) }
-        binding.pillEngineYahoo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.YAHOO) }
-        binding.pillEngineBing.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.BING) }
-        binding.pillEngineDuckDuckGo.setOnClickListener { selectSearchEngine(ThemeManager.SearchEngine.DUCKDUCKGO) }
-        SiteLogoHelper.bindLogo(binding.ivEngineGoogle, ThemeManager.SearchEngine.GOOGLE.homepageUrl)
-        SiteLogoHelper.bindLogo(binding.ivEngineYahoo, ThemeManager.SearchEngine.YAHOO.homepageUrl)
-        SiteLogoHelper.bindLogo(binding.ivEngineBing, ThemeManager.SearchEngine.BING.homepageUrl)
-        SiteLogoHelper.bindLogo(binding.ivEngineDuckDuckGo, ThemeManager.SearchEngine.DUCKDUCKGO.homepageUrl)
-        updateSearchEngineUi()
+            .showTv()
     }
 
     private fun selectSearchEngine(engine: ThemeManager.SearchEngine) {
@@ -644,30 +593,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateSearchEngineUi() {
-        val active = themeManager.currentSearchEngine
-        val theme = themeManager.currentTheme
-        val density = resources.displayMetrics.density
-        val textPrimary = Color.parseColor(theme.textPrimaryHex)
-        val activeTextColor = themeManager.activeTextColor(theme)
-
-        SiteLogoHelper.bindLogo(binding.ivActiveSearchLogo, active.homepageUrl)
-        binding.tvHomeSearchPrompt.text = "Search ${active.label} or type a URL"
-        binding.etUrl.hint = "Search ${active.label} or enter URL"
-
-        val pills = listOf(
-            ThemeManager.SearchEngine.GOOGLE to Pair(binding.pillEngineGoogle, binding.tvEngineGoogle),
-            ThemeManager.SearchEngine.YAHOO to Pair(binding.pillEngineYahoo, binding.tvEngineYahoo),
-            ThemeManager.SearchEngine.BING to Pair(binding.pillEngineBing, binding.tvEngineBing),
-            ThemeManager.SearchEngine.DUCKDUCKGO to Pair(binding.pillEngineDuckDuckGo, binding.tvEngineDuckDuckGo)
-        )
-        pills.forEach { (engine, views) ->
-            val (pill, label) = views
-            val isSelected = engine == active
-            pill.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = isSelected)
-            pill.alpha = if (isSelected) 1f else 0.85f
-            label.setTextColor(if (isSelected) activeTextColor else textPrimary)
-            label.typeface = themeManager.typefaceFor(theme)
-        }
+        binding.etUrl.hint = "Search ${themeManager.currentSearchEngine.label} or enter URL"
+        renderHome()
     }
 
     private fun showAddBookmarkDialog() {
@@ -694,8 +621,8 @@ class MainActivity : AppCompatActivity() {
                 val title = etTitle.text.toString().trim().ifBlank {
                     Uri.parse(url).host?.removePrefix("www.") ?: "Site"
                 }
-                val updated = storage.addBookmark(title, url)
-                circleSiteAdapter.update(updated)
+                storage.addBookmark(title, url)
+                renderHome()
                 syncTvChannel()
                 Toast.makeText(this, "Added $title", Toast.LENGTH_SHORT).show()
             }
@@ -703,148 +630,17 @@ class MainActivity : AppCompatActivity() {
             .showTv()
     }
 
-    private fun updateHeroSection(bookmark: Bookmark?) {
-        // Headline remains "What do you want to watch?" to keep the glass home clean.
-    }
-
-    private fun updateHomeFilterUi() {
-        val theme = themeManager.currentTheme
-        val density = resources.displayMetrics.density
-        val textPrimary = Color.parseColor(theme.textPrimaryHex)
-        val activeTextColor = themeManager.activeTextColor(theme)
-        binding.navForYou.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = !homeFilterStreaming)
-        binding.navForYou.setTextColor(if (!homeFilterStreaming) activeTextColor else textPrimary)
-        binding.navStreaming.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = homeFilterStreaming)
-        binding.navStreaming.setTextColor(if (homeFilterStreaming) activeTextColor else textPrimary)
-    }
-
     private fun applyThemeAndWallpaper() {
         val theme = themeManager.currentTheme
         val density = resources.displayMetrics.density
-        val textPrimary = Color.parseColor(theme.textPrimaryHex)
-        val textSecondary = Color.parseColor(theme.textSecondaryHex)
         val typeface = themeManager.typefaceFor(theme)
 
         attachFocusRing(window)
         SiteProfileManager.focusAccentHex = theme.accentHex
 
         binding.homeContainer.background = themeManager.createBackgroundDrawable(theme, density)
-        binding.tvBrandWordmark.setTextColor(textPrimary)
-        binding.tvBrandWordmark.typeface = typeface
-        binding.tvHeroTitle.setTextColor(textPrimary)
-        binding.tvHeroTitle.typeface = typeface
-        binding.tvHomeSearchPrompt.setTextColor(textSecondary)
-        binding.tvHomeSearchPrompt.typeface = typeface
-        binding.tvSectionSites.setTextColor(textPrimary)
-        binding.tvSectionSites.typeface = typeface
-        binding.tvSectionTopPicks.setTextColor(textPrimary)
-        binding.tvSectionTopPicks.typeface = typeface
-        binding.tvSectionApps.setTextColor(textPrimary)
-        binding.tvSectionApps.typeface = typeface
-
-        listOf(
-            binding.navForYou,
-            binding.navStreaming,
-            binding.navGoogle,
-            binding.btnHomeQr,
-            binding.btnHomeTabs,
-            binding.btnHomeExt,
-            binding.btnHomeHistory,
-            binding.btnHomeTheme,
-            binding.btnHomeTour
-        ).forEach { pill ->
-            pill.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
-            pill.setTextColor(textPrimary)
-            pill.typeface = typeface
-        }
-        updateHomeFilterUi()
-        updatePhoneRemoteIndicator()
-        binding.searchProviderGroup.background = themeManager.createSurfaceDrawable(theme, density)
         updateSearchEngineUi()
-
-        val isSidebarLayout = theme.railHex != null
-        val isDotStyle = theme == ThemeManager.UiTheme.DOT_STYLE
-        val isCinemaOrConsole = theme == ThemeManager.UiTheme.CINEMA_ROWS ||
-            theme == ThemeManager.UiTheme.CONSOLE
-        val useGrid = theme == ThemeManager.UiTheme.LIVE_TILES ||
-            theme == ThemeManager.UiTheme.BRUTALIST
-
-        // Left sidebar (One-hand soft / Terminal / Swiss) or Clock widget (Dot style)
-        if (isSidebarLayout) {
-            binding.homeLeftSidebar.visibility = View.VISIBLE
-            binding.homeClockCard.visibility = View.GONE
-            binding.tvSidebarTitle.visibility = View.VISIBLE
-            binding.tvSidebarTitle.setTextColor(textPrimary)
-            binding.tvSidebarTitle.typeface = typeface
-            binding.rvSidebarSites.visibility = View.VISIBLE
-            binding.tvSectionSites.visibility = View.GONE
-            binding.rvCircleSites.visibility = View.GONE
-        } else if (isDotStyle) {
-            binding.homeLeftSidebar.visibility = View.VISIBLE
-            binding.homeClockCard.visibility = View.VISIBLE
-            binding.homeClockCard.background = themeManager.createSurfaceDrawable(theme, density)
-            updateDotClockNow()
-            binding.tvClockDate.setTextColor(textSecondary)
-            binding.tvClockTime.setTextColor(textPrimary)
-            binding.tvClockTime.typeface = android.graphics.Typeface.MONOSPACE
-            binding.tvClockStatus.text = if (adBlocker.isEnabled) "● Ad blocking on" else "○ Ad blocking off"
-            binding.tvClockStatus.setTextColor(Color.parseColor(theme.accentHex))
-            binding.tvSidebarTitle.visibility = View.GONE
-            binding.rvSidebarSites.visibility = View.GONE
-            binding.tvSectionSites.visibility = View.VISIBLE
-            binding.rvCircleSites.visibility = View.VISIBLE
-        } else {
-            binding.homeLeftSidebar.visibility = View.GONE
-            binding.tvSectionSites.visibility = View.VISIBLE
-            binding.rvCircleSites.visibility = View.VISIBLE
-        }
-        if (isDotStyle && binding.homeContainer.visibility == View.VISIBLE) {
-            startDotClockIfNeeded()
-        } else {
-            stopDotClock()
-        }
-
-        // Hero & Search alignment + sizing
-        val leftAlignHero = isSidebarLayout || isCinemaOrConsole
-        binding.homeHeroBlock.gravity = if (leftAlignHero) Gravity.START else Gravity.CENTER_HORIZONTAL
-        binding.tvHeroTitle.gravity = if (leftAlignHero) Gravity.START else Gravity.CENTER
-        binding.tvHeroTitle.text = if (isDotStyle) "WHAT DO YOU WANT TO WATCH?" else "What do you want to watch?"
-
-        val searchLp = binding.btnHomeSearch.layoutParams as LinearLayout.LayoutParams
-        searchLp.width = if (isSidebarLayout || isDotStyle || isCinemaOrConsole || useGrid) {
-            LinearLayout.LayoutParams.MATCH_PARENT
-        } else {
-            (640 * density).toInt()
-        }
-        binding.btnHomeSearch.layoutParams = searchLp
-
-        if (isDotStyle) {
-            binding.btnHomeSearch.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 30f * density
-                setColor(Color.WHITE)
-                setStroke((2.5f * density).toInt(), Color.parseColor(theme.accentHex))
-            }
-            binding.tvHomeSearchPrompt.setTextColor(Color.BLACK)
-        } else {
-            binding.btnHomeSearch.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
-            binding.tvHomeSearchPrompt.setTextColor(textSecondary)
-        }
-
-        // Grid vs Horizontal row for sites & top picks
-        binding.rvCircleSites.layoutManager = if (useGrid) {
-            GridLayoutManager(this, 3)
-        } else {
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        }
-        binding.rvTopPicks.layoutManager = if (useGrid) {
-            GridLayoutManager(this, 3)
-        } else {
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        }
-        heroCardAdapter.notifyDataSetChanged()
-        circleSiteAdapter.notifyDataSetChanged()
-        installedAppAdapter.notifyDataSetChanged()
+        if (binding.homeContainer.visibility == View.VISIBLE) startClockIfNeeded()
 
         // Style floating toolbar to match design
         val toolbarBg = GradientDrawable().apply {
@@ -915,24 +711,16 @@ class MainActivity : AppCompatActivity() {
         return AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
     }
 
-    private fun updateDotClockNow() {
-        val now = Date()
-        binding.tvClockDate.text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now)
-        binding.tvClockTime.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-    }
-
-    private fun startDotClockIfNeeded() {
+    private fun startClockIfNeeded() {
         clockHandler.removeCallbacks(clockRunnable)
-        if (themeManager.currentTheme == ThemeManager.UiTheme.DOT_STYLE &&
-            binding.homeContainer.visibility == View.VISIBLE
-        ) {
-            updateDotClockNow()
+        if (binding.homeContainer.visibility == View.VISIBLE) {
+            homeRenderer.tickClock()
             val delayMs = 60_000L - (System.currentTimeMillis() % 60_000L)
             clockHandler.postDelayed(clockRunnable, delayMs.coerceAtLeast(1_000L))
         }
     }
 
-    private fun stopDotClock() {
+    private fun stopClock() {
         clockHandler.removeCallbacks(clockRunnable)
     }
 
@@ -971,8 +759,8 @@ class MainActivity : AppCompatActivity() {
         }
         if (target != null && target.isAttachedToWindow && target.visibility == View.VISIBLE && target.isFocusable) {
             target.requestFocus()
-        } else {
-            binding.btnHomeSearch.requestFocus()
+        } else if ((target?.tag as? String)?.let { homeRenderer.focusTag(it) } != true) {
+            homeRenderer.focusDefault()
         }
     }
 
@@ -1248,23 +1036,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveAndNotifyInstalledApp(title: String, url: String, iconUrl: String?) {
-        val updated = storage.addInstalledApp(title, url, iconUrl)
-        refreshInstalledAppsUi(updated)
+        storage.addInstalledApp(title, url, iconUrl)
+        renderHome()
         syncTvChannel()
         Toast.makeText(this, "Installed \"$title\" as an app", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun refreshInstalledAppsUi(apps: List<InstalledApp>) {
-        installedAppAdapter.update(apps)
-        val vis = if (apps.isEmpty()) View.GONE else View.VISIBLE
-        binding.tvSectionApps.visibility = vis
-        binding.rvYourApps.visibility = vis
     }
 
     private fun openInstalledApp(app: InstalledApp) {
         pauseActiveWebMedia()
         hideWebErrorScreen()
-        stopDotClock()
+        stopClock()
         activeInstalledApp = app
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         binding.floatingToolbarWrap.visibility = View.GONE
@@ -1390,10 +1171,8 @@ class MainActivity : AppCompatActivity() {
         if (tabs.isNotEmpty() && !activeTab().isHome) {
             switchToTab(activeTabIndex)
         } else {
-            binding.homeContainer.visibility = View.VISIBLE
-            startDotClockIfNeeded()
+            openHomeScreen()
             binding.cursorLayout.invalidate()
-            binding.btnHomeSearch.requestFocus()
         }
     }
 
@@ -1429,8 +1208,8 @@ class MainActivity : AppCompatActivity() {
                             exitAppModeIfActive()
                         }
                         appWebViews.remove(app.url)?.destroy()
-                        val updated = storage.removeInstalledApp(app.id)
-                        refreshInstalledAppsUi(updated)
+                        storage.removeInstalledApp(app.id)
+                        renderHome()
                         syncTvChannel()
                         Toast.makeText(this, "Uninstalled ${app.title}", Toast.LENGTH_SHORT).show()
                     }
@@ -1614,14 +1393,13 @@ class MainActivity : AppCompatActivity() {
         binding.webViewContainer.removeAllViews()
         if (tab.isHome) {
             pauseWebView(tab.webView)
-            binding.homeContainer.visibility = View.VISIBLE
-            startDotClockIfNeeded()
+            openHomeScreen()
             binding.etUrl.setText("")
             binding.progressBar.visibility = View.GONE
             toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
             binding.floatingToolbarWrap.visibility = View.GONE
         } else {
-            stopDotClock()
+            stopClock()
             binding.homeContainer.visibility = View.GONE
             val hadWebView = tab.webView != null
             val wv = ensureWebView(tab)
@@ -1647,8 +1425,7 @@ class MainActivity : AppCompatActivity() {
         pauseWebView(tab.webView)
         tab.isHome = true
         tab.title = "Home"
-        binding.homeContainer.visibility = View.VISIBLE
-        startDotClockIfNeeded()
+        openHomeScreen()
         binding.webViewContainer.removeAllViews()
         binding.etUrl.setText("")
         binding.progressBar.visibility = View.GONE
@@ -1674,7 +1451,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadUrlInActiveTab(url: String) {
         hideWebErrorScreen()
-        stopDotClock()
+        stopClock()
         val candidateUrl = if (BrowserUrlPolicy.isSafeWebUrl(url) || UrlHelper.isPrivateLanUrl(url)) {
             url
         } else {
@@ -2168,15 +1945,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updatePhoneRemoteIndicator() {
         val running = phoneRemoteServer?.isRunning() == true
-        val theme = themeManager.currentTheme
-        val density = resources.displayMetrics.density
-        val textPrimary = Color.parseColor(theme.textPrimaryHex)
-        val activeTextColor = themeManager.activeTextColor(theme)
-        binding.btnHomeQr.text = if (running) "QR • ON" else "QR"
-        binding.btnHomeQr.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = running)
-        binding.btnHomeQr.setTextColor(if (running) activeTextColor else textPrimary)
         binding.btnPhoneRemote.alpha = if (running) 1f else 0.85f
         binding.btnPhoneRemote.contentDescription = if (running) "Phone Remote (Running)" else "Phone Remote"
+        renderHome()
     }
 
     private fun handlePhoneRemoteKey(keyName: String) {
@@ -2238,6 +2009,7 @@ class MainActivity : AppCompatActivity() {
             "toggle_adblock" -> {
                 adBlocker.isEnabled = !adBlocker.isEnabled
                 refreshAdBlockBadge()
+                if (binding.homeContainer.visibility == View.VISIBLE) renderHome()
             }
             "zoom" -> adjustCurrentSiteZoom(value)
             "cycle_input" -> {
@@ -2467,6 +2239,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(if (adBlocker.isEnabled) "Disable" else "Enable") { _, _ ->
                 adBlocker.isEnabled = !adBlocker.isEnabled
                 refreshAdBlockBadge()
+                if (binding.homeContainer.visibility == View.VISIBLE) renderHome()
             }
             .setNeutralButton("+ Import EasyList") { _, _ ->
                 val input = EditText(this).apply {
@@ -2646,6 +2419,12 @@ class MainActivity : AppCompatActivity() {
             }
             val isEditingText = currentFocus is EditText
             val isCtrl = event.isCtrlPressed
+            if (event.keyCode == KeyEvent.KEYCODE_Q && !isCtrl && !isEditingText &&
+                binding.homeContainer.visibility == View.VISIBLE
+            ) {
+                showPhoneRemoteDialog()
+                return true
+            }
             if ((event.keyCode == KeyEvent.KEYCODE_SLASH && !isEditingText) ||
                 (isCtrl && event.keyCode == KeyEvent.KEYCODE_L)
             ) {
@@ -2888,7 +2667,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        stopDotClock()
+        stopClock()
         pauseActiveWebMedia()
         saveTabsState()
     }
@@ -2928,7 +2707,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         openingInternalScreen = false
         remoteStopHandler.removeCallbacks(stopRemoteRunnable)
-        startDotClockIfNeeded()
+        startClockIfNeeded()
         val appWv = activeInstalledApp?.let { appWebViews[it.url] }
         if (appWv != null) {
             resumeWebView(appWv)
@@ -2950,7 +2729,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         remoteStopHandler.removeCallbacks(stopRemoteRunnable)
-        stopDotClock()
+        stopClock()
         phoneRemoteServer?.stop()
         dismissAppPopupWebView()
         binding.wvOnboarding.destroy()

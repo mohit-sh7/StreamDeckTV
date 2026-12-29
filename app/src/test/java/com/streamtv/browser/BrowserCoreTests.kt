@@ -9,6 +9,7 @@ import com.streamtv.browser.player.PlayerHeaderPolicy
 import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
+import com.streamtv.browser.ui.HomeLayout
 import com.streamtv.browser.ui.ThemeManager
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
@@ -195,6 +196,15 @@ class BrowserCoreTests {
             listOf("design_default", "bing_daily", "aurora", "sunset", "nothing_mono", "emerald"),
             ThemeManager.WallpaperPreset.values().map { it.id }
         )
+    }
+
+    @Test
+    fun `six bookmarks and Add site share one seven column row`() {
+        HomeLayout.values().filter { it != HomeLayout.SIDEBAR }.forEach { layout ->
+            (0..6).forEach { assertEquals(7, layout.bookmarkColumns(it)) }
+            assertEquals(6, layout.bookmarkColumns(7))
+        }
+        assertEquals(3, HomeLayout.SIDEBAR.bookmarkColumns(6))
     }
 
     @Test
