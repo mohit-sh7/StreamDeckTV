@@ -48,8 +48,7 @@ class TvShieldsDialog(
         val surfaceColor = Color.parseColor(theme.surfaceHex)
         val borderColor = Color.parseColor(theme.borderHex)
         val typeface = themeManager.typefaceFor(theme)
-        val railColor = theme.railHex?.let { Color.parseColor(it) }
-            ?: Color.argb(235, 9, 20, 22)
+        val railColor = theme.railHex?.let { Color.parseColor(it) } ?: surfaceColor
 
         fun dp(v: Int): Int = (v * density).toInt()
 

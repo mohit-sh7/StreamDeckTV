@@ -1,6 +1,7 @@
 package com.streamtv.browser.tv
 
 import android.content.ContentUris
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -114,6 +115,7 @@ object TvChannelHelper {
         return channelId
     }
 
+    @SuppressLint("RestrictedApi")
     private fun insertProgram(
         context: Context,
         channelId: Long,

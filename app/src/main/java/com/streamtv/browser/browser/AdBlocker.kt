@@ -630,6 +630,10 @@ class AdBlocker(private val context: Context) {
         }
     }
 
+    fun flushBlockedCount() {
+        prefs.edit().putInt(KEY_TOTAL_BLOCKED, blockedCount.get()).apply()
+    }
+
     fun resetCount() {
         blockedCount.set(0)
         prefs.edit().putInt(KEY_TOTAL_BLOCKED, 0).apply()

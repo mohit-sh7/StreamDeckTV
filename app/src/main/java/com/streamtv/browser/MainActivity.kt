@@ -2896,10 +2896,13 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(container)
         root.addView(scroll)
 
-        fun populate() {
+        fun populate(restoreFocusKey: String? = null) {
             container.removeAllViews()
+            var firstRow: View? = null
             extensionManager.getExtensions().forEach { ext ->
+                val key = "ext_${ext.id}"
                 val row = LinearLayout(this).apply {
+                    tag = key
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     isFocusable = true
@@ -2958,7 +2961,7 @@ class MainActivity : AppCompatActivity() {
                         "${ext.name}: ${if (nowEnabled) "ON" else "OFF"} (reload page to apply)",
                         Toast.LENGTH_SHORT
                     ).show()
-                    populate()
+                    populate(key)
                 }
                 if (!ext.builtIn) {
                     row.setOnLongClickListener {
@@ -2967,7 +2970,13 @@ class MainActivity : AppCompatActivity() {
                         true
                     }
                 }
+                if (firstRow == null) firstRow = row
                 container.addView(row)
+            }
+            val targetKey = restoreFocusKey
+            container.post {
+                val target = targetKey?.let { container.findViewWithTag<View>(it) } ?: firstRow
+                target?.requestFocus()
             }
         }
 
@@ -3037,7 +3046,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (binding.readerOverlay.visibility == View.VISIBLE) {
             if (event.keyCode == KeyEvent.KEYCODE_R && event.action == KeyEvent.ACTION_DOWN) {
-                closeTvReader()
+                closeTvReaderMode()
                 return true
             }
             return super.dispatchKeyEvent(event)
@@ -3364,7 +3373,9 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         okKeyController?.cancelPending()
         voiceSearchPanel?.cancel()
+        hotstarMuteRestoreRunnable?.let { toolbarHandler.removeCallbacks(it) }
         toolbarHandler.removeCallbacks(videoPollRunnable)
+        adBlocker.flushBlockedCount()
         stopClock()
         pauseActiveWebMedia()
         saveTabsState()
@@ -3428,7 +3439,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        okKeyController?.cancelPending()
+        voiceSearchPanel?.cancel()
+        hotstarMuteRestoreRunnable?.let { toolbarHandler.removeCallbacks(it) }
+        toolbarHandler.removeCallbacks(videoPollRunnable)
         remoteStopHandler.removeCallbacks(stopRemoteRunnable)
+        adBlocker.flushBlockedCount()
         stopClock()
         phoneRemoteServer?.stop()
         dismissAppPopupWebView()

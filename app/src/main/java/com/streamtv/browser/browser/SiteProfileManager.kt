@@ -101,16 +101,6 @@ object SiteProfileManager {
                 extraCss = """
                     html, body { max-width: 100vw !important; overflow-x: hidden !important; }
                     img, iframe { max-width: 100% !important; }
-                """.trimIndent(),
-                extraJs = """
-                    // Ensure non-TV sites serve Desktop/PC layout instead of Android/mobile layout
-                    try {
-                        Object.defineProperty(navigator, 'platform', { get: function() { return 'Win32'; } });
-                        Object.defineProperty(navigator, 'maxTouchPoints', { get: function() { return 0; } });
-                        if (navigator.userAgentData) {
-                            Object.defineProperty(navigator.userAgentData, 'mobile', { get: function() { return false; } });
-                        }
-                    } catch(e) {}
                 """.trimIndent()
             )
         }

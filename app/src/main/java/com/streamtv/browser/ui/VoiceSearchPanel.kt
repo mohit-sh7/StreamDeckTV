@@ -123,9 +123,10 @@ class VoiceSearchPanel(
                     cornerRadius = 9f * density
                     setColor(Color.parseColor(hex))
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(7), dp(if (reduced) 28 else 14)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(7), dp(if (reduced) 28 else 48)).apply {
                     marginEnd = if (idx < barColors.lastIndex) dp(7) else 0
                 }
+                scaleY = if (reduced) 1f else 0.25f
                 waveRow.addView(this)
             }
         }
@@ -279,10 +280,7 @@ class VoiceSearchPanel(
         phase += 0.55
         waveBars.forEachIndexed { idx, bar ->
             val wave = 0.5 + 0.5 * sin(phase + idx * 0.72)
-            val hDp = 10f + (42f * level * wave.toFloat())
-            val lp = bar.layoutParams
-            lp.height = dp(hDp.toInt())
-            bar.layoutParams = lp
+            bar.scaleY = 0.22f + (0.78f * level * wave.toFloat())
         }
     }
 
