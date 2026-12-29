@@ -1,12 +1,17 @@
 package com.streamtv.browser.ui
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.format.DateFormat
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -16,8 +21,9 @@ import com.streamtv.browser.browser.AdBlocker
 import java.util.Date
 
 /**
- * 4-tab D-pad TV Shields dialog (max width 680dp):
- *   Shields | Lists | Privacy | More options
+ * 2-column TV Shields dialog matching the StreamDeckTV redesign:
+ *   Left rail: TV SHIELDS header, 4 tabs (Shields | Lists | Privacy | More options), Close button.
+ *   Right pane: Bold section heading, subtitle, sleek surface rows with toggle switches / action pills.
  */
 class TvShieldsDialog(
     private val context: Context,
@@ -37,86 +43,202 @@ class TvShieldsDialog(
         val textPrimary = Color.parseColor(theme.textPrimaryHex)
         val textSecondary = Color.parseColor(theme.textSecondaryHex)
         val accent = Color.parseColor(theme.accentHex)
+        val onAccent = themeManager.activeTextColor(theme)
+        val surfaceColor = Color.parseColor(theme.surfaceHex)
+        val borderColor = Color.parseColor(theme.borderHex)
         val typeface = themeManager.typefaceFor(theme)
+        val railColor = theme.railHex?.let { Color.parseColor(it) }
+            ?: Color.argb(235, 9, 20, 22)
 
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = themeManager.createBackgroundDrawable(theme, density)
-            val pad = (20 * density).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
+        fun dp(v: Int): Int = (v * density).toInt()
 
-        val tabRow = LinearLayout(context).apply {
+        val outer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (14 * density).toInt() }
-        }
-
-        val contentScroll = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (340 * density).toInt()
+            background = themeManager.createBackgroundDrawable(theme, density)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        val contentBox = LinearLayout(context).apply {
+
+        // Left navigation rail
+        val rail = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(railColor)
+            setPadding(dp(14), dp(20), dp(14), dp(16))
+            layoutParams = LinearLayout.LayoutParams(dp(170), dp(420))
         }
-        contentScroll.addView(contentBox)
+        rail.addView(TextView(context).apply {
+            text = "TV SHIELDS"
+            textSize = 12f
+            setTextColor(accent)
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(dp(8), 0, dp(8), dp(14))
+        })
 
         val tabLabels = listOf("Shields", "Lists", "Privacy", "More options")
         val tabButtons = mutableListOf<TextView>()
 
+        val tabSpacer = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
+        }
+
+        val closeBtn = TextView(context).apply {
+            text = "Close"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            isFocusable = true
+            isClickable = true
+            setTextColor(textPrimary)
+            this.typeface = typeface
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = themeManager.surface(theme, density, active = false, shadow = false)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Right content pane
+        val rightPane = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(16))
+            layoutParams = LinearLayout.LayoutParams(0, dp(420), 1f)
+        }
+
+        val headingTv = TextView(context).apply {
+            textSize = 20f
+            setTextColor(textPrimary)
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val subheadingTv = TextView(context).apply {
+            textSize = 12f
+            setTextColor(textSecondary)
+            this.typeface = typeface
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        val contentScroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            clipChildren = false
+            clipToPadding = false
+        }
+        val contentBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        contentScroll.addView(contentBox)
+        rightPane.addView(headingTv)
+        rightPane.addView(subheadingTv)
+        rightPane.addView(contentScroll)
+
+        lateinit var dialog: AlertDialog
         lateinit var renderContent: () -> Unit
 
         fun updateTabHighlight() {
             tabButtons.forEachIndexed { idx, btn ->
                 val selected = idx == activeTab
-                btn.background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = selected)
-                btn.setTextColor(if (selected) themeManager.activeTextColor(theme) else textPrimary)
+                btn.background = if (selected) {
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 10f * density
+                        setColor(accent)
+                    }
+                } else {
+                    null
+                }
+                btn.setTextColor(if (selected) onAccent else textSecondary)
+                btn.setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
             }
         }
 
-        fun makeActionRow(label: String, subtitle: String? = null, active: Boolean = false, onClick: () -> Unit): LinearLayout {
+        fun makeToggleSwitch(on: Boolean): FrameLayout {
+            return FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(24))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 12f * density
+                    setColor(if (on) accent else Color.argb(60, 255, 255, 255))
+                    if (!on) setStroke(dp(1), borderColor)
+                }
+                val thumb = View(context).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (on) onAccent else textPrimary)
+                    }
+                    layoutParams = FrameLayout.LayoutParams(
+                        dp(18),
+                        dp(18),
+                        Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)
+                    ).apply {
+                        marginStart = dp(3)
+                        marginEnd = dp(3)
+                    }
+                }
+                addView(thumb)
+            }
+        }
+
+        fun makeSettingRow(
+            title: String,
+            subtitle: String,
+            toggleOn: Boolean? = null,
+            actionLabel: String? = null,
+            onClick: () -> Unit
+        ): LinearLayout {
             return LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
                 isClickable = true
-                background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = active)
-                val pH = (16 * density).toInt()
-                val pV = (12 * density).toInt()
-                setPadding(pH, pV, pH, pV)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 12f * density
+                    setColor(surfaceColor)
+                    setStroke(dp(1), borderColor)
+                }
+                setPadding(dp(14), dp(11), dp(14), dp(11))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (8 * density).toInt() }
-                addView(TextView(context).apply {
-                    text = label
-                    textSize = 14f
-                    setTextColor(if (active) themeManager.activeTextColor(theme) else textPrimary)
+                ).apply { bottomMargin = dp(8) }
+
+                val textCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(12)
+                    }
+                }
+                textCol.addView(TextView(context).apply {
+                    text = title
+                    textSize = 13.5f
+                    setTextColor(textPrimary)
+                    setTypeface(typeface, Typeface.BOLD)
+                })
+                textCol.addView(TextView(context).apply {
+                    text = subtitle
+                    textSize = 11.5f
+                    setTextColor(textSecondary)
                     this.typeface = typeface
                 })
-                if (!subtitle.isNullOrBlank()) {
+                addView(textCol)
+
+                if (toggleOn != null) {
+                    addView(makeToggleSwitch(toggleOn))
+                } else if (!actionLabel.isNullOrBlank()) {
                     addView(TextView(context).apply {
-                        text = subtitle
+                        text = actionLabel
                         textSize = 12f
-                        setTextColor(if (active) themeManager.activeTextColor(theme) else textSecondary)
-                        this.typeface = typeface
+                        setTextColor(accent)
+                        setTypeface(typeface, Typeface.BOLD)
                     })
                 }
                 setOnClickListener { onClick() }
-            }
-        }
-
-        fun makeSectionHeader(title: String): TextView {
-            return TextView(context).apply {
-                text = title
-                textSize = 12f
-                setTextColor(accent)
-                this.typeface = typeface
-                setPadding(0, (8 * density).toInt(), 0, (6 * density).toInt())
             }
         }
 
@@ -128,57 +250,65 @@ class TvShieldsDialog(
 
             when (activeTab) {
                 0 -> { // Shields
-                    contentBox.addView(makeActionRow(
-                        label = "TV Shields: ${if (adBlocker.isEnabled) "ON" else "OFF"}",
-                        subtitle = "Total blocked: ${adBlocker.blockedCount.get()} requests",
-                        active = adBlocker.isEnabled
+                    headingTv.text = if (adBlocker.isEnabled) "Protection is on" else "Protection is off"
+                    subheadingTv.text = "${adBlocker.blockedCount.get()} requests blocked in total"
+
+                    contentBox.addView(makeSettingRow(
+                        title = "TV Shields",
+                        subtitle = "Block ads and trackers on all sites",
+                        toggleOn = adBlocker.isEnabled
                     ) {
                         adBlocker.isEnabled = !adBlocker.isEnabled
                         onBadgeChanged()
                         renderContent()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Reset blocked counter",
-                        subtitle = "Current count: ${adBlocker.blockedCount.get()}"
-                    ) {
-                        adBlocker.resetCount()
-                        onBadgeChanged()
-                        renderContent()
-                    })
-                    contentBox.addView(makeActionRow(
-                        label = "Mode: ${if (adBlocker.isAggressiveMode) "Aggressive" else "Standard"}",
-                        subtitle = if (adBlocker.isAggressiveMode) "Blocks first-party ads too" else "Skips generic hiding on search engines"
-                    ) {
-                        adBlocker.isAggressiveMode = !adBlocker.isAggressiveMode
-                        renderContent()
-                    })
                     if (host.isNotEmpty()) {
                         val siteOff = adBlocker.isSiteDisabled(host)
-                        contentBox.addView(makeActionRow(
-                            label = "Shields on $host: ${if (siteOff) "OFF" else "ON"}",
-                            subtitle = "Per-site toggle",
-                            active = !siteOff
+                        contentBox.addView(makeSettingRow(
+                            title = "This site: $host",
+                            subtitle = "Turn off only for this website",
+                            toggleOn = !siteOff
                         ) {
                             adBlocker.setSiteDisabled(host, !siteOff)
                             onReloadCurrentPage()
                             renderContent()
                         })
-                        contentBox.addView(makeActionRow(
-                            label = "Page broken? Reload without blocking",
-                            subtitle = "Applies to this visit only"
+                    }
+                    contentBox.addView(makeSettingRow(
+                        title = "Blocking strength: ${if (adBlocker.isAggressiveMode) "Aggressive" else "Standard"}",
+                        subtitle = if (adBlocker.isAggressiveMode) "Also blocks ads from the site itself" else "Skips generic hiding on search engines",
+                        actionLabel = "Change"
+                    ) {
+                        adBlocker.isAggressiveMode = !adBlocker.isAggressiveMode
+                        renderContent()
+                    })
+                    if (host.isNotEmpty()) {
+                        contentBox.addView(makeSettingRow(
+                            title = "Page not working?",
+                            subtitle = "Reload without blocking for this visit only",
+                            actionLabel = "Reload"
                         ) {
                             onReloadWithoutBlockingOnce()
-                            Toast.makeText(context, "Reloading $host without blocking (this visit)", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Reloading $host without blocking", Toast.LENGTH_SHORT).show()
                         })
                     }
-                    contentBox.addView(makeSectionHeader("Element Picker"))
-                    contentBox.addView(makeActionRow(
-                        label = "Hide an element (manual selector)",
-                        subtitle = if (host.isNotEmpty()) "Adds $host##selector" else "Open a page first"
+                    contentBox.addView(makeSettingRow(
+                        title = "Reset counter",
+                        subtitle = "Currently ${adBlocker.blockedCount.get()}",
+                        actionLabel = "Reset"
+                    ) {
+                        adBlocker.resetCount()
+                        onBadgeChanged()
+                        renderContent()
+                    })
+                    contentBox.addView(makeSettingRow(
+                        title = "Hide an element",
+                        subtitle = if (host.isNotEmpty()) "Add a $host##selector rule" else "Open a page first",
+                        actionLabel = "Pick"
                     ) {
                         if (host.isEmpty()) {
                             Toast.makeText(context, "Open a webpage first", Toast.LENGTH_SHORT).show()
-                            return@makeActionRow
+                            return@makeSettingRow
                         }
                         val input = EditText(context).apply { hint = ".banner, #promo" }
                         AlertDialog.Builder(context, dialogTheme)
@@ -195,15 +325,18 @@ class TvShieldsDialog(
                             .setNegativeButton("Cancel", null)
                             .show()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Interactive element picker",
-                        subtitle = "Highlight & click an element on the page"
+                    contentBox.addView(makeSettingRow(
+                        title = "Interactive element picker",
+                        subtitle = "Highlight & tap an element on the page",
+                        actionLabel = "Start"
                     ) {
+                        dialog.dismiss()
                         onStartElementPicker()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Undo last hidden element",
-                        subtitle = "Removes the most recent host##selector rule"
+                    contentBox.addView(makeSettingRow(
+                        title = "Undo last hidden element",
+                        subtitle = "Removes your most recent host##selector rule",
+                        actionLabel = "Undo"
                     ) {
                         val removed = adBlocker.undoLastUserCosmeticRule(host.ifEmpty { null })
                         Toast.makeText(
@@ -214,54 +347,50 @@ class TvShieldsDialog(
                         if (removed != null) onReloadCurrentPage()
                     })
 
-                    contentBox.addView(makeSectionHeader("Blocked Requests (This Page)"))
                     val log = adBlocker.getBlockedLog(currentPageUrl)
-                    if (log.isEmpty()) {
-                        contentBox.addView(TextView(context).apply {
-                            text = "No blocked requests recorded for this page yet."
-                            textSize = 12f
-                            setTextColor(textSecondary)
-                            this.typeface = typeface
-                        })
-                    } else {
-                        log.takeLast(12).reversed().forEach { entry ->
-                            contentBox.addView(TextView(context).apply {
-                                text = "• ${entry.url}\n  [${entry.rule}]"
-                                textSize = 11f
-                                setTextColor(textSecondary)
-                                setPadding(0, 2, 0, 6)
-                            })
+                    contentBox.addView(TextView(context).apply {
+                        text = if (log.isEmpty()) {
+                            "Blocked on this page: none yet."
+                        } else {
+                            "Blocked on this page:\n" + log.takeLast(8).reversed()
+                                .joinToString("\n") { "• ${it.url} [${it.rule}]" }
                         }
-                    }
+                        textSize = 11f
+                        setTextColor(textSecondary)
+                        setPadding(dp(4), dp(8), dp(4), dp(4))
+                    })
                 }
                 1 -> { // Lists
                     val lm = adBlocker.listsManager
                     val updatedText = if (lm.lastUpdatedMillis > 0L) {
-                        DateFormat.format("yyyy-MM-dd HH:mm", Date(lm.lastUpdatedMillis)).toString()
+                        DateFormat.format("d MMM yyyy, HH:mm", Date(lm.lastUpdatedMillis)).toString()
                     } else {
                         "Not updated yet"
                     }
-                    contentBox.addView(makeActionRow(
-                        label = "Update now",
-                        subtitle = "Last updated: $updatedText"
+                    headingTv.text = "Filter lists"
+                    subheadingTv.text = "Last updated: $updatedText"
+
+                    contentBox.addView(makeSettingRow(
+                        title = "Update lists now",
+                        subtitle = "Get the newest blocking rules over HTTPS",
+                        actionLabel = "Update"
                     ) {
                         Toast.makeText(context, "Updating filter lists…", Toast.LENGTH_SHORT).show()
                         lm.updateAllEnabledAsync { ok, errs ->
                             adBlocker.rebuildEngineAsync()
-                            (context as? android.app.Activity)?.runOnUiThread {
+                            (context as? Activity)?.runOnUiThread {
                                 Toast.makeText(context, "Updated $ok list(s), $errs failed", Toast.LENGTH_SHORT).show()
                                 renderContent()
                             }
                         }
                     })
 
-                    contentBox.addView(makeSectionHeader("Filter Lists"))
                     lm.getStatuses().forEach { st ->
                         val errPart = st.lastError?.let { " · ⚠ $it" } ?: ""
-                        contentBox.addView(makeActionRow(
-                            label = "${if (st.enabled) "ON" else "OFF"} · ${st.spec.name}",
+                        contentBox.addView(makeSettingRow(
+                            title = st.spec.name,
                             subtitle = "${st.spec.category} · ${st.ruleCount} rules · ${st.spec.license}$errPart",
-                            active = st.enabled
+                            toggleOn = st.enabled
                         ) {
                             lm.setListEnabled(st.spec.id, !st.enabled)
                             adBlocker.rebuildEngineAsync()
@@ -269,14 +398,14 @@ class TvShieldsDialog(
                         })
                     }
 
-                    contentBox.addView(makeSectionHeader("Custom Rules & Lists"))
-                    contentBox.addView(makeActionRow(
-                        label = "+ Add filter list by HTTPS URL",
-                        subtitle = "Validated & rolled back on error"
+                    contentBox.addView(makeSettingRow(
+                        title = "Add filter list by HTTPS URL",
+                        subtitle = "Validated & rolled back on error",
+                        actionLabel = "+ Add"
                     ) {
                         val box = LinearLayout(context).apply {
                             orientation = LinearLayout.VERTICAL
-                            setPadding(36, 16, 36, 8)
+                            setPadding(dp(18), dp(8), dp(18), dp(4))
                         }
                         val etName = EditText(context).apply { hint = "List name" }
                         val etUrl = EditText(context).apply { hint = "https://example.com/list.txt" }
@@ -297,9 +426,10 @@ class TvShieldsDialog(
                             .setNegativeButton("Cancel", null)
                             .show()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "+ Paste EasyList / Custom Rules",
-                        subtitle = "Preserves optioned & @@ exception rules"
+                    contentBox.addView(makeSettingRow(
+                        title = "Paste EasyList / custom rules",
+                        subtitle = "Preserves optioned & @@ exception rules",
+                        actionLabel = "Import"
                     ) {
                         val input = EditText(context).apply {
                             hint = "||ads.example.com^\$third-party\n@@||safe.example.com^"
@@ -315,9 +445,10 @@ class TvShieldsDialog(
                             .setNegativeButton("Cancel", null)
                             .show()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Manage custom blocked domains (${adBlocker.getCustomDomains().size})",
-                        subtitle = "Tap to view or add/remove domains"
+                    contentBox.addView(makeSettingRow(
+                        title = "Custom blocked domains",
+                        subtitle = "${adBlocker.getCustomDomains().size} domain(s) blocked manually",
+                        actionLabel = "Manage"
                     ) {
                         val domains = adBlocker.getCustomDomains()
                         val input = EditText(context).apply { hint = "Add domain (e.g. tracker.com)" }
@@ -334,58 +465,66 @@ class TvShieldsDialog(
                     })
                 }
                 2 -> { // Privacy
-                    contentBox.addView(makeActionRow(
-                        label = "Strip tracking params: ${if (adBlocker.stripTrackingParamsEnabled) "ON" else "OFF"}",
+                    headingTv.text = "Privacy"
+                    subheadingTv.text = "Control tracking protection and pop-ups"
+
+                    contentBox.addView(makeSettingRow(
+                        title = "Strip tracking params",
                         subtitle = "Removes fbclid, gclid, msclkid, and utm_*",
-                        active = adBlocker.stripTrackingParamsEnabled
+                        toggleOn = adBlocker.stripTrackingParamsEnabled
                     ) {
                         adBlocker.stripTrackingParamsEnabled = !adBlocker.stripTrackingParamsEnabled
                         renderContent()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Skip bounce-tracking redirects: ${if (adBlocker.bounceRedirectSkipEnabled) "ON" else "OFF"}",
+                    contentBox.addView(makeSettingRow(
+                        title = "Skip bounce-tracking redirects",
                         subtitle = "Unwraps known redirect trackers before loading",
-                        active = adBlocker.bounceRedirectSkipEnabled
+                        toggleOn = adBlocker.bounceRedirectSkipEnabled
                     ) {
                         adBlocker.bounceRedirectSkipEnabled = !adBlocker.bounceRedirectSkipEnabled
                         renderContent()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Block unwanted pop-ups & redirects: ${if (adBlocker.blockPopupsEnabled) "ON" else "OFF"}",
+                    contentBox.addView(makeSettingRow(
+                        title = "Block unwanted pop-ups & redirects",
                         subtitle = "Keeps OAuth, sign-in, and checkout pop-ups working",
-                        active = adBlocker.blockPopupsEnabled
+                        toggleOn = adBlocker.blockPopupsEnabled
                     ) {
                         adBlocker.blockPopupsEnabled = !adBlocker.blockPopupsEnabled
                         renderContent()
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Aggressive mode (1st-party ads): ${if (adBlocker.isAggressiveMode) "ON" else "OFF"}",
+                    contentBox.addView(makeSettingRow(
+                        title = "Aggressive mode (1st-party ads)",
                         subtitle = "Stronger blocking; may occasionally break sites",
-                        active = adBlocker.isAggressiveMode
+                        toggleOn = adBlocker.isAggressiveMode
                     ) {
                         adBlocker.isAggressiveMode = !adBlocker.isAggressiveMode
                         renderContent()
                     })
-                    contentBox.addView(makeSectionHeader("Experimental"))
-                    contentBox.addView(makeActionRow(
-                        label = "Fingerprint protection: ${if (adBlocker.fingerprintExperimentEnabled) "ON" else "OFF"}",
-                        subtitle = "Off by default experiment; normalizes CPU/memory hints",
-                        active = adBlocker.fingerprintExperimentEnabled
+                    contentBox.addView(makeSettingRow(
+                        title = "Fingerprint protection (experimental)",
+                        subtitle = "Off by default; normalizes CPU/memory hints",
+                        toggleOn = adBlocker.fingerprintExperimentEnabled
                     ) {
                         adBlocker.fingerprintExperimentEnabled = !adBlocker.fingerprintExperimentEnabled
                         renderContent()
                     })
                 }
                 3 -> { // More options (Hotstar)
-                    contentBox.addView(makeSectionHeader("Hotstar Options"))
-                    contentBox.addView(makeActionRow(
-                        label = "Block Hotstar ads: ${if (adBlocker.isHotstarAdBlockEnabled) "ON" else "OFF"}",
-                        subtitle = if (adBlocker.isHotstarAdBlockEnabled) {
-                            "Enabled (may trigger account locks)"
-                        } else {
-                            "OFF — blocks, hides & injects nothing on *.hotstar.com"
-                        },
-                        active = adBlocker.isHotstarAdBlockEnabled
+                    headingTv.text = "Hotstar options"
+                    subheadingTv.text = "These apply only to Hotstar"
+
+                    contentBox.addView(makeSettingRow(
+                        title = "Mute live ads",
+                        subtitle = "Lowers the interruption. Blocks nothing.",
+                        toggleOn = adBlocker.isHotstarMuteLiveAdsEnabled
+                    ) {
+                        adBlocker.isHotstarMuteLiveAdsEnabled = !adBlocker.isHotstarMuteLiveAdsEnabled
+                        renderContent()
+                    })
+                    contentBox.addView(makeSettingRow(
+                        title = "Block Hotstar ads",
+                        subtitle = "Removes ad requests where possible",
+                        toggleOn = adBlocker.isHotstarAdBlockEnabled
                     ) {
                         if (adBlocker.isHotstarAdBlockEnabled) {
                             adBlocker.isHotstarAdBlockEnabled = false
@@ -408,13 +547,24 @@ class TvShieldsDialog(
                             warnDialog.show()
                         }
                     })
-                    contentBox.addView(makeActionRow(
-                        label = "Mute live ads: ${if (adBlocker.isHotstarMuteLiveAdsEnabled) "ON" else "OFF"}",
-                        subtitle = "Detects ad impression and mutes temporarily. Blocks nothing.",
-                        active = adBlocker.isHotstarMuteLiveAdsEnabled
-                    ) {
-                        adBlocker.isHotstarMuteLiveAdsEnabled = !adBlocker.isHotstarMuteLiveAdsEnabled
-                        renderContent()
+
+                    // Amber account risk notice box matching design
+                    contentBox.addView(TextView(context).apply {
+                        text = "Account risk: blocking Hotstar ads may get your account locked. Keep it off unless you accept that risk."
+                        textSize = 11.5f
+                        setTextColor(Color.parseColor("#FFD27D"))
+                        this.typeface = typeface
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 10f * density
+                            setColor(Color.argb(40, 217, 119, 6))
+                            setStroke(dp(1), Color.parseColor("#B45309"))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(4) }
                     })
                 }
             }
@@ -423,15 +573,14 @@ class TvShieldsDialog(
         tabLabels.forEachIndexed { idx, label ->
             val btn = TextView(context).apply {
                 text = label
-                textSize = 13f
-                gravity = Gravity.CENTER
+                textSize = 13.5f
                 isFocusable = true
                 isClickable = true
-                this.typeface = typeface
-                setPadding((14 * density).toInt(), (9 * density).toInt(), (14 * density).toInt(), (9 * density).toInt())
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = if (idx < tabLabels.lastIndex) (6 * density).toInt() else 0
-                }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) }
                 setOnClickListener {
                     activeTab = idx
                     renderContent()
@@ -444,19 +593,21 @@ class TvShieldsDialog(
                 }
             }
             tabButtons.add(btn)
-            tabRow.addView(btn)
+            rail.addView(btn)
         }
+        rail.addView(tabSpacer)
+        rail.addView(closeBtn)
 
-        root.addView(tabRow)
-        root.addView(contentScroll)
+        outer.addView(rail)
+        outer.addView(rightPane)
         renderContent()
 
-        val dialog = AlertDialog.Builder(context, themeManager.dialogThemeRes(theme))
-            .setView(root)
-            .setNegativeButton("Close", null)
+        dialog = AlertDialog.Builder(context, themeManager.dialogThemeRes(theme))
+            .setView(outer)
             .create()
+        closeBtn.setOnClickListener { dialog.dismiss() }
         dialog.setOnShowListener {
-            val maxW = (680 * density).toInt()
+            val maxW = dp(680)
             dialog.window?.setLayout(
                 minOf(maxW, (context.resources.displayMetrics.widthPixels * 0.92f).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT

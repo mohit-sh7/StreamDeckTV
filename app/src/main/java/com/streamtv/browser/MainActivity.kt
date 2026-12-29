@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -985,21 +986,142 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWallpaperPickerDialog() {
-        val presets = ThemeManager.WallpaperPreset.values()
-        val labels = presets.map {
-            val mark = if (it == themeManager.currentWallpaper) "● " else ""
-            "$mark${it.label}"
-        }.toTypedArray()
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val textSecondary = Color.parseColor(theme.textSecondaryHex)
+        val accent = Color.parseColor(theme.accentHex)
+        val surfaceColor = Color.parseColor(theme.surfaceHex)
+        val borderColor = Color.parseColor(theme.borderHex)
+        val typeface = themeManager.typefaceFor(theme)
+        fun dp(v: Int): Int = (v * density).toInt()
 
-        AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
-            .setTitle("Choose Home Wallpaper")
-            .setItems(labels) { _, which ->
-                themeManager.currentWallpaper = presets[which]
-                applyThemeAndWallpaper()
-                Toast.makeText(this, "Wallpaper: ${presets[which].label}", Toast.LENGTH_SHORT).show()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = themeManager.createBackgroundDrawable(theme, density)
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) }
+        }
+        header.addView(TextView(this).apply {
+            text = "Home wallpaper"
+            textSize = 20f
+            setTextColor(textPrimary)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        lateinit var dialog: AlertDialog
+        val backBtn = TextView(this).apply {
+            text = "Back"
+            textSize = 13f
+            isFocusable = true
+            isClickable = true
+            setTextColor(textPrimary)
+            this.typeface = typeface
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f * density
+                setColor(surfaceColor)
+                setStroke(dp(1), borderColor)
             }
-            .setNegativeButton("Back", null)
-            .showTv()
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(backBtn)
+        root.addView(header)
+
+        val presets = ThemeManager.WallpaperPreset.values()
+        val current = themeManager.currentWallpaper
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var firstCard: View? = null
+
+        presets.toList().chunked(3).forEachIndexed { rIdx, rowPresets ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = if (rIdx == 0) 0 else dp(12) }
+            }
+            rowPresets.forEachIndexed { cIdx, preset ->
+                val selected = preset == current
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    isFocusable = true
+                    isClickable = true
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 12f * density
+                        setColor(surfaceColor)
+                        setStroke(dp(if (selected) 2 else 1), if (selected) accent else borderColor)
+                    }
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = if (cIdx < 2) dp(12) else 0
+                    }
+                }
+                val swatch = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(76)
+                    )
+                    background = when (preset) {
+                        ThemeManager.WallpaperPreset.DESIGN_DEFAULT -> GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 8f * density
+                            setColor(Color.parseColor(theme.bgHex))
+                        }
+                        ThemeManager.WallpaperPreset.BING_DAILY -> GradientDrawable(
+                            GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(Color.parseColor("#355C7D"), Color.parseColor("#6C5B7B"))
+                        ).apply { cornerRadius = 8f * density }
+                        else -> themeManager.createGradientDrawable(preset).apply {
+                            cornerRadius = 8f * density
+                        }
+                    }
+                }
+                card.addView(swatch)
+                card.addView(TextView(this).apply {
+                    text = if (selected) "${preset.label} · Selected" else preset.label
+                    textSize = 11.5f
+                    maxLines = 1
+                    gravity = Gravity.CENTER
+                    setTextColor(if (selected) accent else textPrimary)
+                    setTypeface(typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                    setPadding(0, dp(7), 0, dp(2))
+                })
+                card.setOnClickListener {
+                    themeManager.currentWallpaper = preset
+                    applyThemeAndWallpaper()
+                    Toast.makeText(this, "Wallpaper: ${preset.label}", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                }
+                if (firstCard == null) firstCard = card
+                row.addView(card)
+            }
+            grid.addView(row)
+        }
+        root.addView(grid)
+
+        dialog = AlertDialog.Builder(this, themeManager.dialogThemeRes(theme))
+            .setView(root)
+            .create()
+        dialog.setOnShowListener {
+            val maxW = dp(640)
+            dialog.window?.setLayout(
+                minOf(maxW, (resources.displayMetrics.widthPixels * 0.90f).toInt()),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            dialog.window?.let { attachFocusRing(it) }
+            firstCard?.requestFocus()
+        }
+        dialog.show()
     }
 
     private fun showOnboardingTour() {
@@ -2102,46 +2224,146 @@ class MainActivity : AppCompatActivity() {
         }
         updatePhoneRemoteIndicator()
 
-        val qrBitmap = phoneRemoteServer!!.generateQrBitmap(remoteUrl)
+        val theme = themeManager.currentTheme
         val density = resources.displayMetrics.density
-        val qrSizePx = (240 * density).toInt()
-        val qrPadPx = (18 * density).toInt()
+        val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val textSecondary = Color.parseColor(theme.textSecondaryHex)
+        val accent = Color.parseColor(theme.accentHex)
+        val onAccent = themeManager.activeTextColor(theme)
+        val surfaceColor = Color.parseColor(theme.surfaceHex)
+        val borderColor = Color.parseColor(theme.borderHex)
+        val typeface = themeManager.typefaceFor(theme)
+        fun dp(v: Int): Int = (v * density).toInt()
 
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding((24 * density).toInt(), (20 * density).toInt(), (24 * density).toInt(), (14 * density).toInt())
+        val qrBitmap = phoneRemoteServer!!.generateQrBitmap(remoteUrl)
+        val qrSizePx = dp(196)
+
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = themeManager.createBackgroundDrawable(theme, density)
+            setPadding(dp(26), dp(24), dp(26), dp(24))
         }
         val qrFrame = LinearLayout(this).apply {
-            setBackgroundColor(Color.WHITE)
-            setPadding(qrPadPx, qrPadPx, qrPadPx, qrPadPx)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                setColor(Color.WHITE)
+            }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(24) }
         }
-        val iv = ImageView(this).apply {
+        qrFrame.addView(ImageView(this).apply {
             setImageBitmap(qrBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(qrSizePx, qrSizePx)
-        }
-        qrFrame.addView(iv)
-        val tv = TextView(this).apply {
-            text = "Scan QR or open on your phone:\n$remoteUrl"
-            gravity = Gravity.CENTER
-            textSize = 15f
-            setPadding(0, (16 * density).toInt(), 0, 0)
-        }
-        container.addView(qrFrame)
-        container.addView(tv)
+        })
 
-        AlertDialog.Builder(this, themeManager.dialogThemeRes(themeManager.currentTheme))
-            .setTitle("Phone-to-TV Remote Keyboard")
-            .setView(container)
-            .setPositiveButton("Keep Running") { _, _ ->
-                updatePhoneRemoteIndicator()
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        right.addView(TextView(this).apply {
+            text = "Use your phone as a remote"
+            textSize = 21f
+            setTextColor(textPrimary)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        right.addView(TextView(this).apply {
+            text = "1. Join the same Wi-Fi as the TV\n2. Scan the code with your camera\n3. Control the TV from your browser"
+            textSize = 13f
+            setLineSpacing(dp(4).toFloat(), 1.1f)
+            setTextColor(textSecondary)
+            this.typeface = typeface
+            setPadding(0, dp(10), 0, dp(12))
+        })
+        right.addView(TextView(this).apply {
+            text = remoteUrl
+            textSize = 12f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            setTextColor(textPrimary)
+            this.typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 10f * density
+                setColor(surfaceColor)
+                setStroke(dp(1), borderColor)
             }
-            .setNegativeButton("Stop Server") { _, _ ->
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        })
+
+        lateinit var dialog: AlertDialog
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val keepBtn = TextView(this).apply {
+            text = "Keep running"
+            textSize = 13f
+            isFocusable = true
+            isClickable = true
+            setTextColor(onAccent)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 20f * density
+                setColor(accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(10) }
+            setOnClickListener {
+                updatePhoneRemoteIndicator()
+                dialog.dismiss()
+            }
+        }
+        val stopBtn = TextView(this).apply {
+            text = "Stop server"
+            textSize = 13f
+            isFocusable = true
+            isClickable = true
+            setTextColor(textPrimary)
+            this.typeface = typeface
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 20f * density
+                setColor(surfaceColor)
+                setStroke(dp(1), borderColor)
+            }
+            setOnClickListener {
                 phoneRemoteServer?.stop()
                 updatePhoneRemoteIndicator()
+                dialog.dismiss()
             }
-            .showTv()
+        }
+        btnRow.addView(keepBtn)
+        btnRow.addView(stopBtn)
+        right.addView(btnRow)
+
+        outer.addView(qrFrame)
+        outer.addView(right)
+
+        dialog = AlertDialog.Builder(this, themeManager.dialogThemeRes(theme))
+            .setView(outer)
+            .create()
+        dialog.setOnShowListener {
+            val maxW = dp(640)
+            dialog.window?.setLayout(
+                minOf(maxW, (resources.displayMetrics.widthPixels * 0.90f).toInt()),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            dialog.window?.let { attachFocusRing(it) }
+            keepBtn.requestFocus()
+        }
+        dialog.show()
     }
 
     private fun updatePhoneRemoteIndicator() {
@@ -2477,68 +2699,175 @@ class MainActivity : AppCompatActivity() {
         val theme = themeManager.currentTheme
         val density = resources.displayMetrics.density
         val textPrimary = Color.parseColor(theme.textPrimaryHex)
+        val textSecondary = Color.parseColor(theme.textSecondaryHex)
+        val accent = Color.parseColor(theme.accentHex)
+        val onAccent = themeManager.activeTextColor(theme)
+        val surfaceColor = Color.parseColor(theme.surfaceHex)
+        val borderColor = Color.parseColor(theme.borderHex)
         val typeface = themeManager.typefaceFor(theme)
+        fun dp(v: Int): Int = (v * density).toInt()
 
-        val dialogView = layoutInflater.inflate(R.layout.dialog_extensions, null)
-        dialogView.background = themeManager.createBackgroundDrawable(theme, density)
-        val container = dialogView.findViewById<LinearLayout>(R.id.extensionsListContainer)
-        val btnAdd = dialogView.findViewById<TextView>(R.id.btnAddExtension)
-        btnAdd.background = themeManager.createInteractiveSurfaceDrawable(theme, density)
-        btnAdd.setTextColor(textPrimary)
-        btnAdd.typeface = typeface
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = themeManager.createBackgroundDrawable(theme, density)
+            setPadding(dp(24), dp(20), dp(24), dp(18))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+        header.addView(TextView(this).apply {
+            text = "Extensions and userscripts"
+            textSize = 19f
+            setTextColor(textPrimary)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        lateinit var dialog: AlertDialog
+        val addBtn = TextView(this).apply {
+            text = "+ Add"
+            textSize = 12.5f
+            isFocusable = true
+            isClickable = true
+            setTextColor(textPrimary)
+            this.typeface = typeface
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * density
+                setColor(surfaceColor)
+                setStroke(dp(1), borderColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+            setOnClickListener {
+                dialog.dismiss()
+                showAddExtensionDialog()
+            }
+        }
+        val closeBtn = TextView(this).apply {
+            text = "Close"
+            textSize = 12.5f
+            isFocusable = true
+            isClickable = true
+            setTextColor(textPrimary)
+            this.typeface = typeface
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * density
+                setColor(surfaceColor)
+                setStroke(dp(1), borderColor)
+            }
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(addBtn)
+        header.addView(closeBtn)
+        root.addView(header)
 
-        val dialog = themedDialogBuilder()
-            .setView(dialogView)
-            .setNegativeButton("Close", null)
-            .create()
+        val scroll = android.widget.ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(310)
+            )
+        }
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(container)
+        root.addView(scroll)
 
         fun populate() {
             container.removeAllViews()
             extensionManager.getExtensions().forEach { ext ->
-                val row = TextView(this).apply {
-                    val status = if (ext.enabled) "ON" else "OFF"
-                    val tag = if (ext.builtIn) "Built-in" else "Custom"
-                    text = "[$status] ${ext.name} ($tag)\n${ext.description}\nMatch: ${ext.matchPattern}"
-                    setTextColor(textPrimary)
-                    this.typeface = typeface
-                    textSize = 14f
-                    setPadding(24, 18, 24, 18)
-                    background = themeManager.createInteractiveSurfaceDrawable(theme, density, isActive = ext.enabled)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                     isFocusable = true
                     isClickable = true
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 12f * density
+                        setColor(surfaceColor)
+                        setStroke(dp(1), borderColor)
+                    }
+                    setPadding(dp(14), dp(11), dp(14), dp(11))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = 12 }
-
-                    setOnClickListener {
-                        val nowEnabled = extensionManager.toggleExtension(ext.id)
-                        Toast.makeText(
-                            this@MainActivity,
-                            "${ext.name}: ${if (nowEnabled) "ON" else "OFF"} (reload page to apply)",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        populate()
+                    ).apply { bottomMargin = dp(8) }
+                }
+                val textCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(12)
                     }
-                    if (!ext.builtIn) {
-                        setOnLongClickListener {
-                            extensionManager.removeExtension(ext.id)
-                            populate()
-                            true
-                        }
+                }
+                textCol.addView(TextView(this).apply {
+                    text = if (ext.builtIn) ext.name else "${ext.name} (Custom)"
+                    textSize = 13.5f
+                    setTextColor(textPrimary)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                })
+                textCol.addView(TextView(this).apply {
+                    text = ext.description
+                    textSize = 11.5f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(textSecondary)
+                    this.typeface = typeface
+                })
+                row.addView(textCol)
+                row.addView(TextView(this).apply {
+                    text = if (ext.enabled) "On" else "Off"
+                    textSize = 11.5f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (ext.enabled) onAccent else textSecondary)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(dp(14), dp(5), dp(14), dp(5))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 12f * density
+                        setColor(if (ext.enabled) accent else Color.argb(45, 255, 255, 255))
+                        if (!ext.enabled) setStroke(dp(1), borderColor)
+                    }
+                })
+                row.setOnClickListener {
+                    val nowEnabled = extensionManager.toggleExtension(ext.id)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "${ext.name}: ${if (nowEnabled) "ON" else "OFF"} (reload page to apply)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    populate()
+                }
+                if (!ext.builtIn) {
+                    row.setOnLongClickListener {
+                        extensionManager.removeExtension(ext.id)
+                        populate()
+                        true
                     }
                 }
                 container.addView(row)
             }
         }
 
-        btnAdd.setOnClickListener {
-            dialog.dismiss()
-            showAddExtensionDialog()
-        }
-
         populate()
-        dialog.setOnShowListener { dialog.window?.let { attachFocusRing(it) } }
+        dialog = AlertDialog.Builder(this, themeManager.dialogThemeRes(theme))
+            .setView(root)
+            .create()
+        dialog.setOnShowListener {
+            val maxW = dp(640)
+            dialog.window?.setLayout(
+                minOf(maxW, (resources.displayMetrics.widthPixels * 0.90f).toInt()),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            dialog.window?.let { attachFocusRing(it) }
+        }
         dialog.show()
     }
 
