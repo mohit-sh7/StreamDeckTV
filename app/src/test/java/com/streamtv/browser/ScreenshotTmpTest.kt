@@ -41,9 +41,43 @@ class ScreenshotTmpTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("streamdecktv_theme", 0).edit()
             .putString("ui_theme", theme.id).putBoolean("onboarding_done", true).commit()
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         settle()
         return activity
+    }
+
+    private fun log(line: String) {
+        File("build/screens").mkdirs(); File("build/screens/focus.txt").appendText("NAV $line\n")
+    }
+
+    private fun moves(a: MainActivity, from: String) {
+        val root = a.findViewById<View>(R.id.homeContent)
+        val start = root.findViewWithTag<View>(from) ?: return log("$from missing")
+        start.requestFocus()
+        val dirs = listOf("U" to View.FOCUS_UP, "D" to View.FOCUS_DOWN, "L" to View.FOCUS_LEFT, "R" to View.FOCUS_RIGHT)
+        log("$from " + dirs.joinToString(" ") { (n, d) -> "$n=${start.focusSearch(d)?.tag?.toString()?.take(30)}" })
+    }
+
+    @Test
+    fun navigation() {
+        for (theme in listOf(ThemeManager.UiTheme.GLASS, ThemeManager.UiTheme.DOT_STYLE, ThemeManager.UiTheme.SOFT_DARK, ThemeManager.UiTheme.BRUTALIST)) {
+            val a = launch(theme)
+            log("${theme.id} initial=${a.currentFocus?.tag}")
+            val root = a.findViewById<View>(R.id.homeContent)
+            val cards = mutableListOf<String>()
+            fun walk(v: View) {
+                (v.tag as? String)?.let { if (it.startsWith("bm:")) cards += it }
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(root)
+            moves(a, "nav:FOR_YOU"); moves(a, "search"); moves(a, "engine:google")
+            moves(a, cards[0]); moves(a, cards[1]); moves(a, "more:" + cards[1].removePrefix("bm:")); moves(a, "add")
+            root.findViewWithTag<View>(cards[1]).requestFocus()
+            settle()
+            shot(a, "focus_${theme.id}")
+            a.finish()
+        }
     }
 
     @Test
