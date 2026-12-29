@@ -70,6 +70,7 @@ import com.streamtv.browser.ui.HomeNav
 import com.streamtv.browser.ui.HomeRenderer
 import com.streamtv.browser.ui.HomeState
 import com.streamtv.browser.ui.HistoryAdapter
+import com.streamtv.browser.ui.SiteLogoHelper
 import com.streamtv.browser.ui.TabsAdapter
 import com.streamtv.browser.ui.ThemeManager
 import java.text.SimpleDateFormat
@@ -171,6 +172,7 @@ class MainActivity : AppCompatActivity() {
         adBlocker.installServiceWorkerFilter { runOnUiThread { refreshAdBlockBadge() } }
         extensionManager = ExtensionManager(this)
         themeManager = ThemeManager(this)
+        SiteLogoHelper.init(this)
 
         attachFocusRing(window)
         setupToolbar()

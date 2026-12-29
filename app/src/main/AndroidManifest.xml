@@ -55,7 +55,7 @@
 
         <activity-alias
             android:name=".YouTubeTvAlias"
-            android:banner="@drawable/banner_youtube_tv"
+            android:banner="@drawable/tv_banner"
             android:exported="true"
             android:label="YouTube TV"
             android:targetActivity=".MainActivity">
@@ -70,7 +70,7 @@
 
         <activity-alias
             android:name=".HotstarAlias"
-            android:banner="@drawable/banner_hotstar"
+            android:banner="@drawable/tv_banner"
             android:exported="true"
             android:label="Hotstar"
             android:targetActivity=".MainActivity">
@@ -85,7 +85,7 @@
 
         <activity-alias
             android:name=".PlexAlias"
-            android:banner="@drawable/banner_plex"
+            android:banner="@drawable/tv_banner"
             android:exported="true"
             android:label="Plex"
             android:targetActivity=".MainActivity">
@@ -100,7 +100,7 @@
 
         <activity-alias
             android:name=".TwitchAlias"
-            android:banner="@drawable/banner_twitch"
+            android:banner="@drawable/tv_banner"
             android:exported="true"
             android:label="Twitch"
             android:targetActivity=".MainActivity">

@@ -3,6 +3,7 @@ package com.streamtv.browser.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -10,6 +11,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -260,12 +262,7 @@ class HomeRenderer(
             sectionTitle(if (state.streaming) "Streaming apps" else "Top picks for you"),
             lp(WRAP, WRAP, top = 18, bottom = 8)
         )
-        val picks = state.picks.map { pick ->
-            tile(pick.title, pick.url, null).also { card ->
-                card.tag = "pick:${pick.url}"
-                card.setOnClickListener { actions.onOpenUrl(pick.url) }
-            }
-        }
+        val picks = state.picks.map { pick -> pickCard(pick) }
         val pickColumns = if (sidebar || liveTiles) 4 else maxOf(picks.size, 6)
         parent.addView(gridOf(picks, pickColumns, 104))
 
@@ -394,6 +391,34 @@ class HomeRenderer(
             gravity = Gravity.CENTER
             maxLines = 2
         }, lp(MATCH, WRAP))
+    }
+
+    /** A Top pick: the site's share image, when it has one, dimmed behind its logo and name. */
+    private fun pickCard(pick: Bookmark): View = FrameLayout(context).apply {
+        background = themeManager.surface(theme, density)
+        focusable(this, "pick:${pick.url}")
+        setOnClickListener { actions.onOpenUrl(pick.url) }
+        val inset = dp(theme.borderWidthDp.toInt())
+        setPadding(inset, inset, inset, inset)
+        val art = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.35f
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    val radius = minOf(theme.cornerDp * density, view.height / 2f)
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
+                }
+            }
+            clipToOutline = true
+        }
+        SiteLogoHelper.bindBanner(art, pick.url)
+        addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+        addView(column(Gravity.CENTER).apply {
+            val logo = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            SiteLogoHelper.bindLogo(logo, pick.url)
+            addView(logo, lp(dp(36), dp(36), bottom = 8))
+            addView(text(pick.title, 13f, textPrimary).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     private fun listCard(title: String, url: String, surface: Drawable): LinearLayout = row().apply {

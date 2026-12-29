@@ -70,6 +70,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
 
+    // SVG site icons
+    implementation("com.caverock:androidsvg-aar:1.4")
+
     // Pure Java QR code generator for Phone-to-TV Remote pairing
     implementation("com.google.zxing:core:3.5.3")
 

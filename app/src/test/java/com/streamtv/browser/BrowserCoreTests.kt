@@ -10,6 +10,7 @@ import com.streamtv.browser.player.StreamSniffer
 import com.streamtv.browser.remote.PhoneRemoteServer
 import com.streamtv.browser.remote.RemoteKeyMapper
 import com.streamtv.browser.ui.HomeLayout
+import com.streamtv.browser.ui.SiteIconParser
 import com.streamtv.browser.ui.ThemeManager
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
@@ -205,6 +206,37 @@ class BrowserCoreTests {
             assertEquals(6, layout.bookmarkColumns(7))
         }
         assertEquals(3, HomeLayout.SIDEBAR.bookmarkColumns(6))
+    }
+
+    @Test
+    fun `site icons are tried manifest, apple touch, link icon, favicon`() {
+        val html = """
+            <link rel="manifest" href="/m.json">
+            <link rel='icon' sizes="32x32" href="/32.png">
+            <link rel=icon type="image/svg+xml" href="logo.svg">
+            <LINK REL="apple-touch-icon" sizes="180x180" HREF="//cdn.example.com/a.png?x=1&amp;y=2">
+            <link rel="icon" sizes="16x16 192x192" href="/192.png">
+            <meta name="twitter:image" content="/t.jpg">
+            <meta property="og:image" content="https://img.example.com/og.jpg">
+        """
+        val page = SiteIconParser.parse(html, "https://example.com/app/")
+        assertEquals("https://example.com/m.json", page.manifestUrl)
+        assertEquals("https://img.example.com/og.jpg", page.shareImage)
+        assertEquals(
+            listOf(
+                "https://example.com/manifest-512.png",
+                "https://cdn.example.com/a.png?x=1&y=2",
+                "https://example.com/app/logo.svg",
+                "https://example.com/192.png",
+                "https://example.com/32.png",
+                "https://example.com/favicon.ico"
+            ),
+            SiteIconParser.candidates(listOf("https://example.com/manifest-512.png"), page, "https://example.com/app/")
+        )
+        assertEquals(
+            listOf("https://example.com/favicon.ico"),
+            SiteIconParser.candidates(emptyList(), null, "https://example.com")
+        )
     }
 
     @Test
