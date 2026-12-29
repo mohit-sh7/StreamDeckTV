@@ -18,7 +18,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamtv.browser.browser.AdBlockRules
 import com.streamtv.browser.ui.SiteLogoHelper
+import com.streamtv.browser.ui.SurfaceDrawable
 import com.streamtv.browser.ui.ThemeManager
+import com.streamtv.browser.ui.ToolbarStyle
 import org.json.JSONObject
 
 /**
@@ -392,7 +394,17 @@ class TvModeController(
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = themeManager.toolbarBackgroundDrawable(themeManager.currentTheme, density)
+            val theme = themeManager.currentTheme
+            val dotted = theme == ThemeManager.UiTheme.DOT_STYLE
+            background = SurfaceDrawable(
+                density = density,
+                radiusDp = if (theme.cornerDp == 0f) 4f else 34f,
+                fillColor = Color.parseColor(ToolbarStyle.background(theme)),
+                borderColor = Color.parseColor(theme.accentHex),
+                borderDp = if (dotted) 2f else 1.5f,
+                dashOnDp = if (dotted) 0.1f else 0f,
+                dashOffDp = if (dotted) 5f else 0f
+            )
             val pH = (12 * density).toInt()
             val pV = (6 * density).toInt()
             setPadding(pH, pV, pH, pV)

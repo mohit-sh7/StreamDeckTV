@@ -71,18 +71,7 @@ class TabsAdapter(
         holder.btnClose.setTextColor(Color.parseColor(theme.textPrimaryHex))
         holder.btnClose.setOnClickListener { onClose(position) }
 
-        holder.itemView.setOnClickListener { onSelect(position) }
-        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.translationZ = if (hasFocus) 6f else 0f
-            if (themeManager.isReducedMotion()) {
-                v.scaleX = if (hasFocus) 1.03f else 1f
-                v.scaleY = if (hasFocus) 1.03f else 1f
-            } else {
-                v.animate().scaleX(if (hasFocus) 1.03f else 1f).scaleY(if (hasFocus) 1.03f else 1f)
-                    .setDuration(120).start()
-            }
-        }
-    }
+        holder.itemView.setOnClickListener { onSelect(position) }    }
 
     override fun getItemCount(): Int = tabs.size
 }
@@ -131,18 +120,7 @@ class HistoryAdapter(
         holder.itemView.setOnLongClickListener {
             onLongClick(item)
             true
-        }
-        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-            v.translationZ = if (hasFocus) 6f else 0f
-            if (themeManager.isReducedMotion()) {
-                v.scaleX = if (hasFocus) 1.03f else 1f
-                v.scaleY = if (hasFocus) 1.03f else 1f
-            } else {
-                v.animate().scaleX(if (hasFocus) 1.03f else 1f).scaleY(if (hasFocus) 1.03f else 1f)
-                    .setDuration(120).start()
-            }
-        }
-    }
+        }    }
 
     override fun getItemCount(): Int = items.size
 

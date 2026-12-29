@@ -376,19 +376,19 @@
   <script>
     (function () {
       var looks = [
-        { id: 'soft_dark', name: 'Soft dark', bg: '#03060F', bg2: '#0D1B2A', surface: 'rgba(255,255,255,0.12)', border: 'rgba(255,255,255,0.22)', accent: '#30D178', text: '#F5F5F7', text2: '#B9BDC7', radius: '7px', layout: 'center' },
-        { id: 'dot_style', name: 'Dot style', bg: '#000000', bg2: '#111113', surface: '#1B1B1D', border: 'rgba(255,255,255,0.22)', accent: '#FF3B30', text: '#FFFFFF', text2: '#A8A8AD', radius: '7px', layout: 'sidebar_tiles', font: 'mono', upper: true },
-        { id: 'glass', name: 'Glass', bg: '#0B1030', bg2: '#231942', surface: 'rgba(255,255,255,0.16)', border: 'rgba(255,255,255,0.30)', accent: '#7B5CFF', text: '#FFFFFF', text2: '#D6D9E6', radius: '7px', layout: 'center' },
-        { id: 'material', name: 'Material', bg: '#141218', bg2: '#1F1A24', surface: '#2B2930', border: '#49454F', accent: '#D0BCFF', text: '#E6E0E9', text2: '#CAC4D0', radius: '6px', layout: 'center' },
-        { id: 'live_tiles', name: 'Live tiles', bg: '#101418', bg2: '#182028', surface: '#0063B1', border: 'rgba(255,255,255,0.20)', accent: '#FFB900', text: '#FFFFFF', text2: '#D8E8F8', radius: '0px', layout: 'center' },
-        { id: 'cinema_rows', name: 'Cinema rows', bg: '#0B0B0B', bg2: '#1A140B', surface: '#232323', border: 'rgba(255,255,255,0.22)', accent: '#E5A00D', text: '#FFFFFF', text2: '#B8B8B8', radius: '3px', layout: 'start' },
-        { id: 'console', name: 'Console', bg: '#06215C', bg2: '#0D3B8E', surface: '#123A8A', border: '#4F7BD0', accent: '#7FD4FF', text: '#FFFFFF', text2: '#BBD4FF', radius: '4px', layout: 'start' },
-        { id: 'one_hand_soft', name: 'One-hand soft', bg: '#000000', bg2: '#101014', surface: '#1C1C1F', border: 'rgba(255,255,255,0.19)', accent: '#3E91FF', text: '#F5F5F5', text2: '#A1A1A6', radius: '8px', layout: 'sidebar' },
-        { id: 'brutalist', name: 'Brutalist', bg: '#FFE600', bg2: '#FFE600', surface: '#FFFFFF', border: '#000000', accent: '#000000', text: '#000000', text2: '#222222', radius: '0px', layout: 'center', borderW: '1.5px' },
-        { id: 'terminal', name: 'Terminal', bg: '#000000', bg2: '#001005', surface: '#001A08', border: '#33FF66', accent: '#33FF66', text: '#33FF66', text2: '#1FB84A', radius: '0px', layout: 'sidebar', font: 'mono' },
-        { id: 'swiss', name: 'Swiss', bg: '#F4F4F2', bg2: '#F4F4F2', surface: '#E4E4E0', border: '#C8C8C2', accent: '#C4160F', text: '#111111', text2: '#444444', radius: '2px', layout: 'sidebar' },
-        { id: 'synthwave', name: 'Synthwave', bg: '#1B0B38', bg2: '#3A125E', surface: '#34155F', border: '#27E7FF', accent: '#FF4FD8', text: '#FDF0FF', text2: '#D6B4FC', radius: '4px', layout: 'center' },
-        { id: 'paper', name: 'Paper', bg: '#EFE7D8', bg2: '#EFE7D8', surface: '#FBF7EE', border: '#B9AD96', accent: '#2F6B4F', text: '#2B241A', text2: '#5D5242', radius: '5px', layout: 'center', font: 'serif' }
+        { id: 'soft_dark', name: 'Soft dark', bg: '#05121C', bg2: '#071925', surface: '#142A3C', border: '#34506A', accent: '#2FD57A', text: '#FFFFFF', text2: '#B9C6D3', radius: '7px', layout: 'sidebar' },
+        { id: 'dot_style', name: 'Dot style', bg: '#000000', bg2: '#000000', surface: '#111111', border: '#444444', accent: '#FF3B30', text: '#FFFFFF', text2: '#FF6B62', radius: '10px', layout: 'sidebar_tiles', font: 'mono', upper: true },
+        { id: 'glass', name: 'Glass', bg: '#0E1320', bg2: '#3A2466', surface: 'rgba(255,255,255,0.12)', border: 'rgba(255,255,255,0.28)', accent: '#8B6CFF', text: '#FFFFFF', text2: '#C8CEF0', radius: '9px', layout: 'center' },
+        { id: 'material', name: 'Material', bg: '#141218', bg2: '#141218', surface: '#211F26', border: '#49454F', accent: '#D0BCFF', text: '#E6E0E9', text2: '#CAC4D0', radius: '7px', layout: 'center' },
+        { id: 'live_tiles', name: 'Live tiles', bg: '#101010', bg2: '#101010', surface: '#222222', border: '#444444', accent: '#FFB900', text: '#FFFFFF', text2: '#B8B8B8', radius: '1px', layout: 'center' },
+        { id: 'cinema_rows', name: 'Cinema rows', bg: '#0F0F10', bg2: '#0F0F10', surface: '#1F1F22', border: '#333338', accent: '#E5A00D', text: '#F5F5F5', text2: '#ABABAF', radius: '4px', layout: 'start' },
+        { id: 'console', name: 'Console', bg: '#0A1622', bg2: '#0A1622', surface: '#122538', border: '#24435F', accent: '#80D4FF', text: '#EAF6FF', text2: '#9DBBD3', radius: '5px', layout: 'start' },
+        { id: 'one_hand_soft', name: 'One-hand soft', bg: '#10151F', bg2: '#10151F', surface: '#1B2333', border: '#2E3B55', accent: '#3E91FF', text: '#F2F6FF', text2: '#A9B5CC', radius: '8px', layout: 'sidebar' },
+        { id: 'brutalist', name: 'Brutalist', bg: '#FFE500', bg2: '#FFE500', surface: '#FFFFFF', border: '#000000', accent: '#000000', text: '#000000', text2: '#222222', radius: '0px', layout: 'center', borderW: '1.5px' },
+        { id: 'terminal', name: 'Terminal', bg: '#000000', bg2: '#000000', surface: '#07140A', border: '#1F6B33', accent: '#33FF66', text: '#B8FFC8', text2: '#6FBF82', radius: '1px', layout: 'sidebar', font: 'mono' },
+        { id: 'swiss', name: 'Swiss', bg: '#FFFFFF', bg2: '#FFFFFF', surface: '#F4F4F2', border: '#CFCFCB', accent: '#C4170C', text: '#111111', text2: '#55554F', radius: '0px', layout: 'sidebar' },
+        { id: 'synthwave', name: 'Synthwave', bg: '#1A0B2E', bg2: '#3A125E', surface: '#2A1247', border: '#6D2C91', accent: '#FF4FD8', text: '#FFF0FC', text2: '#D3AEDD', radius: '6px', layout: 'center' },
+        { id: 'paper', name: 'Paper', bg: '#F5F0E6', bg2: '#F5F0E6', surface: '#FFFBF2', border: '#D8CFBC', accent: '#2F6B4F', text: '#26231D', text2: '#665F52', radius: '4px', layout: 'center', font: 'serif' }
       ];
       var engines = [
         { id: 'google', name: 'Google' },
