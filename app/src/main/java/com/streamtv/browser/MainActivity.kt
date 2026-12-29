@@ -1939,7 +1939,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Download") { _, _ ->
                 startDownloadNow(url, userAgent, contentDisposition, mimeType, fileName)
             }
-            .showTv()
+            .showTv(focusButton = AlertDialog.BUTTON_NEGATIVE)
     }
 
     private fun startDownloadNow(
@@ -2341,7 +2341,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Cancel", null)
-                .showTv()
+                .showTv(focusButton = AlertDialog.BUTTON_NEGATIVE)
         }
 
         binding.rvPanelItems.layoutManager = GridLayoutManager(this, 2)
