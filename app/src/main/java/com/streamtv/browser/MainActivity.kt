@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -71,8 +70,11 @@ import com.streamtv.browser.ui.HomeRenderer
 import com.streamtv.browser.ui.HomeState
 import com.streamtv.browser.ui.HistoryAdapter
 import com.streamtv.browser.ui.SiteLogoHelper
+import com.streamtv.browser.ui.SurfaceDrawable
 import com.streamtv.browser.ui.TabsAdapter
 import com.streamtv.browser.ui.ThemeManager
+import com.streamtv.browser.ui.ToolbarStyle
+import com.streamtv.browser.ui.TvReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -389,6 +391,10 @@ class MainActivity : AppCompatActivity() {
             }
             applyInputMode(currentInputMode)
         }
+        binding.btnTvMode.setOnClickListener {
+            hideFloatingToolbar()
+            toggleTvReader()
+        }
         binding.btnAdBlock.setOnClickListener {
             showAdBlockDialog()
         }
@@ -422,6 +428,7 @@ class MainActivity : AppCompatActivity() {
             binding.btnVoice,
             binding.btnBookmarkPage,
             binding.btnInstallApp,
+            binding.btnTvMode,
             binding.btnCursorMode,
             binding.btnAdBlock,
             binding.btnTabs,
@@ -494,7 +501,7 @@ class MainActivity : AppCompatActivity() {
     private fun scheduleToolbarAutoHide() {
         toolbarHandler.removeCallbacks(autoHideToolbarRunnable)
         if (!activeTab().isHome && !binding.etUrl.hasFocus()) {
-            toolbarHandler.postDelayed(autoHideToolbarRunnable, 4000L)
+            toolbarHandler.postDelayed(autoHideToolbarRunnable, 4500L)
         }
     }
 
@@ -645,13 +652,16 @@ class MainActivity : AppCompatActivity() {
         if (binding.homeContainer.visibility == View.VISIBLE) startClockIfNeeded()
 
         // Style floating toolbar to match design
-        val toolbarBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = (if (theme.cornerDp == 0f) 4f else 34f) * density
-            setColor(Color.parseColor(if (theme.isLight) "#E61C1E26" else "#C80E1220"))
-            setStroke((1f * density).toInt(), Color.parseColor(theme.accentHex))
-        }
-        binding.topToolbar.background = toolbarBg
+        val dotted = theme == ThemeManager.UiTheme.DOT_STYLE
+        binding.topToolbar.background = SurfaceDrawable(
+            density = density,
+            radiusDp = if (theme.cornerDp == 0f) 4f else 34f,
+            fillColor = Color.parseColor(ToolbarStyle.background(theme)),
+            borderColor = Color.parseColor(theme.accentHex),
+            borderDp = if (dotted) 2f else 1.5f,
+            dashOnDp = if (dotted) 0.1f else 0f,
+            dashOffDp = if (dotted) 5f else 0f
+        )
         binding.etUrl.setTextColor(Color.parseColor("#F5F5F7"))
         binding.etUrl.setHintTextColor(Color.parseColor("#B9BDC7"))
         binding.etUrl.typeface = typeface
@@ -729,7 +739,8 @@ class MainActivity : AppCompatActivity() {
     private fun captureFocusBeforeOverlay() {
         if (binding.designPickerOverlay.visibility != View.VISIBLE &&
             binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
-            binding.onboardingOverlay.visibility != View.VISIBLE
+            binding.onboardingOverlay.visibility != View.VISIBLE &&
+            binding.readerOverlay.visibility != View.VISIBLE
         ) {
             previousFocusView = currentFocus
         }
@@ -1045,6 +1056,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openInstalledApp(app: InstalledApp) {
+        closeTvReader()
         pauseActiveWebMedia()
         hideWebErrorScreen()
         stopClock()
@@ -1383,6 +1395,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun switchToTab(index: Int) {
         if (index !in tabs.indices) return
+        closeTvReader()
         hideWebErrorScreen()
         if (index != activeTabIndex) {
             tabs.getOrNull(activeTabIndex)?.let { prev ->
@@ -1422,6 +1435,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showHomeInActiveTab() {
+        closeTvReader()
         hideWebErrorScreen()
         val tab = activeTab()
         pauseWebView(tab.webView)
@@ -1452,6 +1466,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadUrlInActiveTab(url: String) {
+        closeTvReader()
         hideWebErrorScreen()
         stopClock()
         val candidateUrl = if (BrowserUrlPolicy.isSafeWebUrl(url) || UrlHelper.isPrivateLanUrl(url)) {
@@ -1803,6 +1818,68 @@ class MainActivity : AppCompatActivity() {
         return UrlHelper.normalizeInputToUrl(input, themeManager.currentSearchEngine.searchUrlPrefix)
     }
 
+    private fun toggleTvReader() {
+        if (binding.readerOverlay.visibility == View.VISIBLE) {
+            closeTvReader()
+            return
+        }
+        val wv = currentVisibleWebView()
+        if (wv == null || binding.homeContainer.visibility == View.VISIBLE) {
+            Toast.makeText(this, "Open a webpage first to use TV Mode", Toast.LENGTH_SHORT).show()
+            return
+        }
+        wv.evaluateJavascript(TvReader.EXTRACT_JS) { raw ->
+            val article = TvReader.parse(raw)
+            if (article == null || currentVisibleWebView() !== wv) {
+                Toast.makeText(this, "No readable text on this page", Toast.LENGTH_SHORT).show()
+            } else {
+                showTvReader(article)
+            }
+        }
+    }
+
+    private fun showTvReader(article: TvReader.Article) {
+        val theme = themeManager.currentTheme
+        val density = resources.displayMetrics.density
+        val face = themeManager.typefaceFor(theme)
+        hideFloatingToolbar()
+        setBackgroundFocusBlocked(true)
+        binding.readerOverlay.background = themeManager.createBackgroundDrawable(theme, density)
+        binding.readerColumn.removeAllViews()
+
+        fun line(value: String, size: Float, hex: String, bold: Boolean) {
+            val view = TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(Color.parseColor(hex))
+                setTypeface(face, if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                setLineSpacing(0f, 1.3f)
+                setPadding(0, 0, 0, (14 * density).toInt())
+            }
+            binding.readerColumn.addView(view)
+        }
+        line(article.title, 28f, theme.textPrimaryHex, true)
+        article.blocks.forEach { block ->
+            if (block.heading) {
+                line(block.text, 21f, theme.textPrimaryHex, true)
+            } else {
+                line(block.text, 17f, theme.textPrimaryHex, false)
+            }
+        }
+        binding.readerOverlay.visibility = View.VISIBLE
+        binding.readerOverlay.scrollTo(0, 0)
+        FocusRingView.excludeFromRing(binding.readerOverlay)
+        binding.readerOverlay.requestFocus()
+    }
+
+    private fun closeTvReader() {
+        if (binding.readerOverlay.visibility != View.VISIBLE) return
+        binding.readerOverlay.visibility = View.GONE
+        binding.readerColumn.removeAllViews()
+        setBackgroundFocusBlocked(false)
+        currentVisibleWebView()?.requestFocus()
+    }
+
     private fun refreshAdBlockBadge() {
         val status = if (adBlocker.isEnabled) "${adBlocker.blockedCount.get()}" else "OFF"
         binding.tvAdBlockBadge.text = status
@@ -1958,7 +2035,8 @@ class MainActivity : AppCompatActivity() {
             handleBackPress()
             return
         }
-        if (binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
+        if (binding.readerOverlay.visibility != View.VISIBLE &&
+            binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
             binding.designPickerOverlay.visibility != View.VISIBLE &&
             binding.onboardingOverlay.visibility != View.VISIBLE &&
             binding.webErrorOverlay.visibility != View.VISIBLE &&
@@ -2380,6 +2458,13 @@ class MainActivity : AppCompatActivity() {
             backLongPressConsumed = false
             return true
         }
+        if (binding.readerOverlay.visibility == View.VISIBLE) {
+            if (event.keyCode == KeyEvent.KEYCODE_R && event.action == KeyEvent.ACTION_DOWN) {
+                closeTvReader()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
         if (binding.tabsHistoryOverlay.visibility == View.VISIBLE ||
             binding.designPickerOverlay.visibility == View.VISIBLE ||
             binding.onboardingOverlay.visibility == View.VISIBLE ||
@@ -2432,6 +2517,12 @@ class MainActivity : AppCompatActivity() {
             ) {
                 showFloatingToolbar(focusSearch = true)
                 binding.etUrl.selectAll()
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_R && !isCtrl && !isEditingText &&
+                currentVisibleWebView()?.onCheckIsTextEditor() == false
+            ) {
+                toggleTvReader()
                 return true
             }
             if (isCtrl && event.keyCode == KeyEvent.KEYCODE_T) {
@@ -2490,6 +2581,12 @@ class MainActivity : AppCompatActivity() {
                     if (binding.cursorLayout.handleKeyEvent(event)) return true
                 }
                 SiteProfileManager.InputMode.SPATIAL_DPAD -> {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+                        event.repeatCount == 4 && activeInstalledApp == null
+                    ) {
+                        showFloatingToolbar(focusSearch = false)
+                        return true
+                    }
                     if (wv != null && event.action == KeyEvent.ACTION_DOWN) {
                         if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
                             SiteProfileManager.dispatchSpatialTap(
@@ -2599,6 +2696,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleBackPress() {
         // 1. Close open dialog/overlay/toolbar or fullscreen video
+        if (binding.readerOverlay.visibility == View.VISIBLE) {
+            closeTvReader()
+            return
+        }
         if (binding.tabsHistoryOverlay.visibility == View.VISIBLE) {
             closeOverlayAndRestoreFocus(binding.tabsHistoryOverlay)
             return

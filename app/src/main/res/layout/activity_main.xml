@@ -209,7 +209,7 @@
 
             <!-- Integrated Search Box + Voice + Bookmark -->
             <LinearLayout
-                android:layout_width="310dp"
+                android:layout_width="260dp"
                 android:layout_height="42dp"
                 android:layout_marginStart="6dp"
                 android:layout_marginEnd="6dp"
@@ -291,6 +291,15 @@
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/btnTvMode"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/toolbar_btn_bg"
+                android:contentDescription="TV Mode (R)"
+                android:focusable="true"
+                android:src="@drawable/ic_tb_reader" />
 
             <ImageButton
                 android:id="@+id/btnCursorMode"
@@ -421,6 +430,27 @@
             android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
+
+    <!-- TV Reader: the page's text in native views, never as HTML -->
+    <ScrollView
+        android:id="@+id/readerOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:elevation="20dp"
+        android:focusable="true"
+        android:scrollbars="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/readerColumn"
+            android:layout_width="720dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="40dp"
+            android:paddingBottom="60dp" />
+    </ScrollView>
 
     <!-- Visual Design Picker Overlay (Miniature TV Screen Previews) -->
     <FrameLayout
