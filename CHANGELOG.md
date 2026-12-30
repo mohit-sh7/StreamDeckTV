@@ -2,6 +2,15 @@
 
 All notable changes to **StreamDeckTV** are documented in this file.
 
+## [1.7.2] - 2026-12-30
+### Added
+- Stricter `PROMPTABLE_VIDEO_JS` fullscreen prompt detector with 3-hit stability (`candidateKey` / `candidateHits`), keeping the existing detector for `FLAG_KEEP_SCREEN_ON`.
+- Per-site `NO_POPUP_HOSTS` list (`reanime.cz`) blocking popups in `onCreateWindow` when TV Shields is enabled.
+
+### Fixed
+- Fixed Hotstar detail modal detection (`[data-testid="modalContent"]`), `aria-hidden="true"` portal filtering, and `[data-testid="closeButton"]` Back-button closing.
+- Updated README license badge to `All Rights Reserved`, cleaned up `LICENSE` and `CONTRIBUTING.md`, removed `continue-on-error` from CI Rust JNI & lint steps, and suppressed `MissingSuperCall` on `onBackPressed()`.
+
 ## [1.7.1] - 2026-12-29
 ### Added
 - Native Kotlin `AppOpeningSplash` animation on cold start and restart after onboarding (`Splash.dc.html` design), keeping `welcome.html` unchanged.
