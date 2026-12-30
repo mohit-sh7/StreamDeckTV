@@ -2079,7 +2079,9 @@ class MainActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                if (adBlocker.isEnabled && !isUserGesture) {
+                val host = view?.url?.let { Uri.parse(it).host }?.lowercase().orEmpty()
+                val noPopups = NO_POPUP_HOSTS.any { host == it || host.endsWith(".$it") }
+                if (adBlocker.isEnabled && (!isUserGesture || noPopups)) {
                     adBlocker.recordBlocked()
                     refreshAdBlockBadge()
                     return false
@@ -3560,5 +3562,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val MAX_LIVE_INACTIVE_TABS = 2
         private const val REMOTE_BACKGROUND_TIMEOUT_MS = 120_000L
+        private val NO_POPUP_HOSTS = setOf("reanime.cz")
     }
 }
