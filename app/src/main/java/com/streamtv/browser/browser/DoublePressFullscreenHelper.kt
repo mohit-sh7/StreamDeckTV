@@ -227,6 +227,48 @@ object DoublePressFullscreenHelper {
         })();
     """.trimIndent()
 
+    val PROMPTABLE_VIDEO_JS = """
+        (function(){
+          function onScreen(el){
+            var w=el.ownerDocument.defaultView, r=el.getBoundingClientRect();
+            for(var n=el;n&&n.nodeType===1;n=n.parentElement){
+              var s=w.getComputedStyle(n);
+              if(s.display==='none'||s.visibility==='hidden'||+s.opacity<0.1) return false;
+            }
+            var x=Math.max(0,Math.min(r.right,w.innerWidth)-Math.max(r.left,0));
+            var y=Math.max(0,Math.min(r.bottom,w.innerHeight)-Math.max(r.top,0));
+            if(!r.width||!r.height||x*y<r.width*r.height*0.6) return false;
+            var hit=el.ownerDocument.elementFromPoint(
+              (Math.max(r.left,0)+Math.min(r.right,w.innerWidth))/2,
+              (Math.max(r.top,0)+Math.min(r.bottom,w.innerHeight))/2);
+            var box=el;
+            while(box.parentElement){
+              var p=box.parentElement.getBoundingClientRect();
+              if(p.width>r.width*1.2||p.height>r.height*1.3) break;
+              box=box.parentElement;
+            }
+            return !!hit&&box.contains(hit);
+          }
+          function find(doc){
+            var list=doc.querySelectorAll('video');
+            for(var i=0;i<list.length;i++){
+              var v=list[i], r=v.getBoundingClientRect();
+              if(v.paused||v.ended||v.readyState<2) continue;
+              if(v.muted||v.volume===0||v.loop) continue;
+              if(v.duration<30) continue;
+              if(r.width<480||r.height<270) continue;
+              if(onScreen(v)) return v.currentSrc||'video';
+            }
+            var f=doc.querySelectorAll('iframe');
+            for(var j=0;j<f.length;j++){
+              try{ if(f[j].contentDocument&&onScreen(f[j])){ var k=find(f[j].contentDocument); if(k) return k; } }catch(e){}
+            }
+            return '';
+          }
+          return find(document);
+        })()
+    """.trimIndent()
+
     fun detectPlayingVideo(webView: WebView, callback: (Boolean) -> Unit) {
         webView.evaluateJavascript(DETECT_PLAYING_VIDEO_JS) { res ->
             callback(res == "true")

@@ -785,6 +785,8 @@ class MainActivity : AppCompatActivity() {
     private var cachedVideoPlaying = false
     private var lastPromptedVideoUrl: String? = null
     private var fullscreenPromptShowing = false
+    private var candidateKey = ""
+    private var candidateHits = 0
     private val videoPollRunnable = object : Runnable {
         override fun run() {
             val wv = currentVisibleWebView()
@@ -803,10 +805,15 @@ class MainActivity : AppCompatActivity() {
                         binding.readerOverlay.visibility != View.VISIBLE &&
                         binding.onboardingOverlay.visibility != View.VISIBLE
                     ) {
-                        val key = wv.url ?: ""
-                        if (key.isNotBlank() && key != lastPromptedVideoUrl) {
-                            lastPromptedVideoUrl = key
-                            showWatchFullscreenPrompt(wv)
+                        wv.evaluateJavascript(DoublePressFullscreenHelper.PROMPTABLE_VIDEO_JS) { res ->
+                            val src = res?.trim('"').orEmpty()
+                            val key = if (src.isEmpty() || src == "null") "" else "${wv.url}|$src"
+                            candidateHits = if (key == candidateKey) candidateHits + 1 else 1
+                            candidateKey = key
+                            if (key.isNotEmpty() && candidateHits >= 3 && key != lastPromptedVideoUrl && !fullscreenPromptShowing) {
+                                lastPromptedVideoUrl = key
+                                showWatchFullscreenPrompt(wv)
+                            }
                         }
                     }
                 }
