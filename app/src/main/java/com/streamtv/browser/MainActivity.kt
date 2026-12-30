@@ -1,6 +1,7 @@
 package com.streamtv.browser
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.Context
@@ -3457,6 +3458,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    @SuppressLint("MissingSuperCall")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         handleBackPress()

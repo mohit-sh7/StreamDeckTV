@@ -1,6 +1,6 @@
 # Contributing to StreamDeckTV
 
-Thank you for your interest in contributing to **StreamDeckTV**.
+This repository is published under an **All Rights Reserved** notice (see [LICENSE](LICENSE)) rather than an open-source license. Because external code contributions require licensing terms from the copyright holder, please open an issue or reach out to `@mohit-sh7` before submitting a pull request. Bug reports and feedback are welcome.
 
 ## Development Setup
 
