@@ -312,7 +312,7 @@ object SiteProfileManager {
         }
 
         function getActiveScope() {
-            var dialogs = Array.prototype.slice.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"]'));
+            var dialogs = Array.prototype.slice.call(document.querySelectorAll('[data-testid="modalContent"], [role="dialog"], [aria-modal="true"]'));
             for (var i = dialogs.length - 1; i >= 0; i--) {
                 var d = dialogs[i];
                 if (!isVisibleBox(d)) continue;
@@ -365,7 +365,9 @@ object SiteProfileManager {
             collectDeep(scope.root, list, seen);
             var filtered = list.filter(function(el) {
                 if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
-                if (el.closest && el.closest('[aria-hidden="true"]')) return false;
+                var ariaHiddenAncestor = el.closest ? el.closest('[aria-hidden="true"]') : null;
+                // Hotstar sets aria-hidden="true" on modalOverlay wrapping modalContent; ignore ancestors of the active modal
+                if (ariaHiddenAncestor && (!scope.isModal || (scope.root.contains(ariaHiddenAncestor) && ariaHiddenAncestor !== scope.root))) return false;
                 var r = rectInTop(el);
                 if (r.width < 16 || r.height < 16) return false;
                 var cs = (el.ownerDocument.defaultView || window).getComputedStyle(el);

@@ -3361,9 +3361,9 @@ class MainActivity : AppCompatActivity() {
     private fun tryCloseActiveSitePopup(wv: WebView, onResult: (Boolean) -> Unit) {
         val js = """
             (function(){
-              var d = document.querySelector('[role="dialog"], [aria-modal="true"]');
+              var d = document.querySelector('[data-testid="modalContent"], [role="dialog"], [aria-modal="true"]');
               if (!d) return false;
-              var btn = d.querySelector('button[aria-label*="close" i], button[aria-label*="dismiss" i], [data-testid*="close" i], .close-btn');
+              var btn = d.querySelector('[data-testid="closeButton"], button[aria-label*="close" i], button[aria-label*="dismiss" i], [data-testid*="close" i], .close-btn');
               if (btn) { btn.click(); return true; }
               document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
               return true;
