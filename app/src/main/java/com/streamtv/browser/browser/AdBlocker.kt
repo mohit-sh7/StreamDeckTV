@@ -55,6 +55,10 @@ class AdBlocker(private val context: Context) {
     private val pageBlockedLogs = ConcurrentHashMap<String, MutableList<BlockedLogEntry>>()
     private val userCosmeticHistory = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
 
+    /**
+     * Optional callback invoked when Hotstar's ad impression signal is observed
+     * while "Mute live ads" is enabled; receives the ad duration in milliseconds.
+     */
     @Volatile
     var onHotstarAdImpressionDetected: ((durationMs: Long) -> Unit)? = null
 

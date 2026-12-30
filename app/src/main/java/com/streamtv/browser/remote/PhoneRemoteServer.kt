@@ -82,11 +82,19 @@ class PhoneRemoteServer(
         serverSocket = null
     }
 
+    /**
+     * Generates the pairing URL embedding the active session token.
+     * Returns null when no non-loopback IPv4 address is available (e.g. offline).
+     */
     fun getRemoteUrl(): String? {
         val ip = getLocalIpv4() ?: return null
         return "http://$ip:$port/?token=$sessionToken"
     }
 
+    /**
+     * Encodes the pairing URL into an RGB_565 QR bitmap with medium error correction
+     * so phones can scan it cleanly from a TV screen across a living room.
+     */
     fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap {
         val hints = mapOf(
             EncodeHintType.MARGIN to 2,
@@ -129,11 +137,13 @@ class PhoneRemoteServer(
                 val pathWithQuery = parts.getOrNull(1) ?: "/"
                 val path = pathWithQuery.substringBefore("?")
 
+                // Reject malformed percent-encoding separately so clients receive 400 rather than 401
                 val providedToken = extractQueryParam(pathWithQuery, "token")
                 if (providedToken == null && pathWithQuery.contains("token=")) {
                     writeResponse(sock, "400 Bad Request", "application/json", """{"error":"invalid_token_encoding"}""")
                     return
                 }
+                // Enforce per-session token on every route to prevent unauthorized LAN control
                 if (sessionToken.isEmpty() || providedToken != sessionToken) {
                     writeResponse(sock, "401 Unauthorized", "application/json", """{"error":"unauthorized"}""")
                     return

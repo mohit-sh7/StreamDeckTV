@@ -87,6 +87,10 @@ class ThemeManager(context: Context) {
         try { ResourcesCompat.getFont(appContext, R.font.inter_semibold) } catch (_: Exception) { null }
     }
 
+    /**
+     * Applies a newly selected theme and resets wallpaper to [WallpaperPreset.DESIGN_DEFAULT]
+     * so the theme's signature background appears immediately until the user overrides it.
+     */
     var currentTheme: UiTheme
         get() {
             val id = prefs.getString(KEY_THEME, UiTheme.SOFT_DARK.id)
@@ -100,6 +104,10 @@ class ThemeManager(context: Context) {
                 .apply()
         }
 
+    /**
+     * Returns the active wallpaper preset, automatically migrating legacy users who never
+     * explicitly picked a wallpaper from the old Aurora default to [WallpaperPreset.DESIGN_DEFAULT].
+     */
     var currentWallpaper: WallpaperPreset
         get() {
             if (!prefs.getBoolean(KEY_WALLPAPER_USER_PICKED, false)) {

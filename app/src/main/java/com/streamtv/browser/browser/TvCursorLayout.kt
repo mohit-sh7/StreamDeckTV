@@ -57,10 +57,15 @@ class TvCursorLayout @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    /**
+     * Accelerating 60fps cursor loop active while one or more D-pad directions
+     * are held down; resets multiplier when all directional keys are released.
+     */
     private val moveRunnable = object : Runnable {
         override fun run() {
             if (activeDirections.isEmpty() || !cursorEnabled) return
             val now = SystemClock.uptimeMillis()
+            // Ramp speed smoothly after 220ms of sustained hold for large TV screens
             if (now - lastMoveTime > 220) {
                 speedMultiplier = min(speedMultiplier + 0.35f, 3.6f)
             }
@@ -93,6 +98,11 @@ class TvCursorLayout @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Consumes D-pad directional keys to drive the virtual pointer when cursor mode
+     * is active. Pressing Up at the very top edge notifies [onTopEdgeReached] so the
+     * floating toolbar can slide in.
+     */
     fun handleKeyEvent(event: KeyEvent): Boolean {
         if (!cursorEnabled || !hasVisibleWebView()) return false
 

@@ -53,6 +53,11 @@ object AppUpdater {
         val releaseNotes: List<String> = emptyList()
     )
 
+    /**
+     * Checks GitHub Releases off the main thread. If a previous self-update just
+     * completed (detected via [KEY_PENDING_RESTART_VER]), displays Screen 3
+     * ("Update complete") on launch before checking for newer versions.
+     */
     fun checkForUpdate(
         activity: Activity,
         dialogThemeRes: Int
@@ -108,6 +113,11 @@ object AppUpdater {
         }
     }
 
+    /**
+     * Parses a GitHub Release JSON payload and returns [UpdateInfo] only when
+     * `tag_name` is numerically newer than [currentVersion] and an asset named
+     * [ASSET_NAME] is attached. Exposed as `internal` for unit testing.
+     */
     internal fun parseReleaseJson(jsonText: String, currentVersion: String): UpdateInfo? {
         return try {
             val root = JSONObject(jsonText)

@@ -2,6 +2,10 @@ package com.streamtv.browser.model
 
 import android.webkit.WebView
 
+/**
+ * Represents a pinned website shortcut shown on the TV home screen
+ * and mirrored to the Android TV Preview Channel.
+ */
 data class Bookmark(
     val id: String,
     val title: String,
@@ -9,6 +13,10 @@ data class Bookmark(
     val accentHex: String = "#00D4FF"
 )
 
+/**
+ * Represents a website installed as a standalone full-screen app card
+ * in the "Your apps" row on the home screen.
+ */
 data class InstalledApp(
     val id: String,
     val title: String,
@@ -16,6 +24,9 @@ data class InstalledApp(
     val iconUrl: String? = null
 )
 
+/**
+ * Single visited page record persisted by [com.streamtv.browser.data.BrowserStorage].
+ */
 data class HistoryEntry(
     val id: String,
     val title: String,
@@ -23,6 +34,10 @@ data class HistoryEntry(
     val timestamp: Long
 )
 
+/**
+ * Runtime state for an open browser tab. [webView] is lazily created or
+ * detached under memory pressure while metadata remains in memory.
+ */
 data class BrowserTab(
     val id: String,
     var title: String = "Home",
@@ -32,6 +47,10 @@ data class BrowserTab(
     var webView: WebView? = null
 )
 
+/**
+ * User or built-in CSS/JS userscript injected independently per matching URL
+ * so a syntax error in one extension cannot break others on the same page.
+ */
 data class TvExtension(
     val id: String,
     val name: String,

@@ -12,3 +12,13 @@
 *.aab
 *.ap_
 *.dex
+.kotlin/
+
+# Secrets, keys & credentials
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+*credentials*

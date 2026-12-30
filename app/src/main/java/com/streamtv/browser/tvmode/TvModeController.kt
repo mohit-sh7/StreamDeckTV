@@ -50,6 +50,10 @@ class TvModeController(
 
     val isVisible: Boolean get() = hostContainer.visibility == View.VISIBLE
 
+    /**
+     * Returns whether a per-host TV Mode preference was saved by the user.
+     * Used to automatically re-enter TV Mode on revisit for opted-in sites.
+     */
     fun isRememberedForHost(url: String?): Boolean {
         val host = AdBlockRules.extractHost(url) ?: return false
         return prefs.getBoolean("tvmode_$host", false)

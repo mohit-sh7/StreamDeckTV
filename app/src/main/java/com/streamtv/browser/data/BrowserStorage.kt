@@ -16,6 +16,10 @@ class BrowserStorage(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /**
+     * Returns saved bookmarks, seeding defaults on first launch.
+     * Falls back to defaults if stored JSON is corrupted or unreadable.
+     */
     fun getBookmarks(): MutableList<Bookmark> {
         val raw = prefs.getString(KEY_BOOKMARKS, null) ?: return defaultBookmarks().also { saveBookmarks(it) }
         return try {
@@ -47,6 +51,10 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString(KEY_BOOKMARKS, arr.toString()).apply()
     }
 
+    /**
+     * Inserts a bookmark at the top of the list if no matching URL already exists.
+     * Cycles through [ACCENT_PALETTE] to assign a deterministic accent color.
+     */
     fun addBookmark(title: String, url: String): List<Bookmark> {
         val current = getBookmarks()
         if (current.none { it.url.equals(url, ignoreCase = true) }) {
@@ -88,6 +96,10 @@ class BrowserStorage(context: Context) {
         }
     }
 
+    /**
+     * Records a visited page at the front of history, deduplicating by exact URL
+     * and skipping internal `about:` pages.
+     */
     fun addHistory(title: String, url: String) {
         if (url.isBlank() || url.startsWith("about:")) return
         val current = getHistory()
