@@ -2551,8 +2551,9 @@ class MainActivity : AppCompatActivity() {
         ) {
             return
         }
-        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        val now = android.os.SystemClock.uptimeMillis()
+        dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
+        dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
     }
 
     private fun handlePhoneRemoteCommand(action: String, value: String) {
@@ -2597,6 +2598,32 @@ class MainActivity : AppCompatActivity() {
                 refreshAdBlockBadge()
                 if (binding.homeContainer.visibility == View.VISIBLE) renderHome()
             }
+            "toggle_site_shields" -> {
+                val url = currentVisibleUrl()
+                if (url.isNotBlank()) {
+                    val currentlyDisabled = adBlocker.isSiteDisabled(url)
+                    adBlocker.setSiteDisabled(url, !currentlyDisabled)
+                    refreshAdBlockBadge()
+                    currentVisibleWebView()?.let { resumeWebView(it); it.reload() }
+                }
+            }
+            "toggle_aggressive" -> {
+                adBlocker.isAggressiveMode = !adBlocker.isAggressiveMode
+                refreshAdBlockBadge()
+            }
+            "bypass_once" -> {
+                val url = currentVisibleUrl()
+                if (url.isNotBlank()) {
+                    adBlocker.setBypassOnce(url)
+                    refreshAdBlockBadge()
+                    currentVisibleWebView()?.let { resumeWebView(it); it.reload() }
+                }
+            }
+            "reset_blocked" -> {
+                adBlocker.resetCount()
+                refreshAdBlockBadge()
+            }
+            "open_shields" -> showAdBlockDialog()
             "zoom" -> adjustCurrentSiteZoom(value)
             "cycle_input" -> cycleInputMode()
             "set_input" -> setUserInputMode(
@@ -2631,6 +2658,9 @@ class MainActivity : AppCompatActivity() {
             put("inputMode", currentInputMode.name)
             put("adBlockEnabled", adBlocker.isEnabled)
             put("blockedCount", adBlocker.blockedCount.get())
+            put("host", host ?: "")
+            put("siteShieldsEnabled", host == null || !adBlocker.isSiteDisabled(url))
+            put("aggressiveMode", adBlocker.isAggressiveMode)
             put("zoom", storage.getSiteZoom(host))
             put("theme", org.json.JSONObject().apply {
                 put("id", theme.id)

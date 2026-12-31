@@ -283,10 +283,19 @@ object SiteProfileManager {
                     collectDeep(node.shadowRoot, out, seen);
                 }
                 if (node.tagName === 'IFRAME') {
+                    var pierced = false;
                     try {
                         var idoc = node.contentDocument;
-                        if (idoc && idoc.body) collectDeep(idoc, out, seen);
+                        if (idoc && idoc.body) { collectDeep(idoc, out, seen); pierced = true; }
                     } catch(e) {}
+                    // Cross-origin video embeds (e.g. reanime.cz -> flixcloud.cc) cannot be pierced; make the frame itself focusable
+                    if (!pierced && !seen.has(node)) {
+                        var ir = rectInTop(node);
+                        if (ir.width >= 240 && ir.height >= 150) {
+                            seen.add(node);
+                            out.push(node);
+                        }
+                    }
                 }
                 if (!seen.has(node) && node.children.length <= 6) {
                     var r = rectInTop(node);
