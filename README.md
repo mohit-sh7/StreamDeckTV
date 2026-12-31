@@ -10,7 +10,7 @@
 ![Android](https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-adblock--rust-000000?style=for-the-badge&logo=rust&logoColor=white)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red?style=for-the-badge)
-![Version](https://img.shields.io/badge/Version-1.7.2-2FD57A?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-1.7.3-2FD57A?style=for-the-badge)
 
 [Demo](#demo) · [Features](#features) · [Quick Start](#quick-start) · [Architecture](#architecture)
 

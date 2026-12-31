@@ -259,6 +259,22 @@ object AppUpdater {
             minOf((740 * density).toInt(), (activity.resources.displayMetrics.widthPixels * 0.92f).toInt()),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        dialog.window?.decorView?.let { decor ->
+            if (!com.streamtv.browser.ui.FocusRingView.reducedMotion(activity)) {
+                decor.alpha = 0f
+                decor.scaleX = 0.94f
+                decor.scaleY = 0.94f
+                decor.translationY = 18f * density
+                decor.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationY(0f)
+                    .setDuration(240L)
+                    .setInterpolator(android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f))
+                    .start()
+            }
+        }
     }
 
     private fun makePrimaryButton(activity: Activity, label: String, onClick: () -> Unit): TextView {

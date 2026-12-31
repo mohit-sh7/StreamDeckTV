@@ -2525,9 +2525,27 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             dialog.window?.let { attachFocusRing(it) }
+            animateToolOpen(outer)
             keepBtn.requestFocus()
         }
         dialog.show()
+    }
+
+    private fun animateToolOpen(view: View) {
+        if (FocusRingView.reducedMotion(this)) return
+        val density = resources.displayMetrics.density
+        view.alpha = 0f
+        view.scaleX = 0.95f
+        view.scaleY = 0.95f
+        view.translationY = 14f * density
+        view.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .translationY(0f)
+            .setDuration(220L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f))
+            .start()
     }
 
     private fun updatePhoneRemoteIndicator() {
@@ -2905,8 +2923,13 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = themeManager.createBackgroundDrawable(theme, density)
-            setPadding(dp(24), dp(20), dp(24), dp(18))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f * density
+                setColor(Color.parseColor(theme.bgHex))
+                setStroke(dp(1), borderColor)
+            }
+            setPadding(dp(26), dp(22), dp(26), dp(20))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2914,29 +2937,39 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(14) }
+            ).apply { bottomMargin = dp(16) }
         }
-        header.addView(TextView(this).apply {
-            text = "Extensions and userscripts"
-            textSize = 19f
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "Extensions & userscripts"
+            textSize = 20f
             setTextColor(textPrimary)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
+        val statusSub = TextView(this).apply {
+            textSize = 12f
+            setTextColor(textSecondary)
+            this.typeface = typeface
+            setPadding(0, dp(2), 0, 0)
+        }
+        titleCol.addView(statusSub)
+        header.addView(titleCol)
         lateinit var dialog: AlertDialog
         val addBtn = TextView(this).apply {
-            text = "+ Add"
+            text = "+ Add script"
             textSize = 12.5f
             isFocusable = true
             isClickable = true
-            setTextColor(textPrimary)
-            this.typeface = typeface
-            setPadding(dp(14), dp(7), dp(14), dp(7))
+            setTextColor(onAccent)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 16f * density
-                setColor(surfaceColor)
-                setStroke(dp(1), borderColor)
+                cornerRadius = 18f * density
+                setColor(accent)
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -2954,10 +2987,10 @@ class MainActivity : AppCompatActivity() {
             isClickable = true
             setTextColor(textPrimary)
             this.typeface = typeface
-            setPadding(dp(14), dp(7), dp(14), dp(7))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 16f * density
+                cornerRadius = 18f * density
                 setColor(surfaceColor)
                 setStroke(dp(1), borderColor)
             }
@@ -2970,17 +3003,29 @@ class MainActivity : AppCompatActivity() {
         val scroll = android.widget.ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(310)
+                dp(330)
             )
+            clipToPadding = false
+            setPadding(dp(2), dp(2), dp(2), dp(2))
         }
         val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(container)
         root.addView(scroll)
 
+        fun rowBg(focused: Boolean, enabled: Boolean) = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14f * density
+            setColor(surfaceColor)
+            setStroke(dp(if (focused) 2 else 1), if (focused) accent else if (enabled) Color.argb(110, Color.red(accent), Color.green(accent), Color.blue(accent)) else borderColor)
+        }
+
         fun populate(restoreFocusKey: String? = null) {
             container.removeAllViews()
+            val allExts = extensionManager.getExtensions()
+            val activeCount = allExts.count { it.enabled }
+            statusSub.text = "$activeCount of ${allExts.size} active · Reload page to apply changes"
             var firstRow: View? = null
-            extensionManager.getExtensions().forEach { ext ->
+            allExts.forEach { ext ->
                 val key = "ext_${ext.id}"
                 val row = LinearLayout(this).apply {
                     tag = key
@@ -2988,30 +3033,69 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     isFocusable = true
                     isClickable = true
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 12f * density
-                        setColor(surfaceColor)
-                        setStroke(dp(1), borderColor)
-                    }
-                    setPadding(dp(14), dp(11), dp(14), dp(11))
+                    background = rowBg(false, ext.enabled)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(8) }
+                    ).apply { bottomMargin = dp(10) }
+                    setOnFocusChangeListener { v, has ->
+                        v.background = rowBg(has, ext.enabled)
+                        if (!FocusRingView.reducedMotion(this@MainActivity)) {
+                            v.animate().scaleX(if (has) 1.015f else 1f).scaleY(if (has) 1.015f else 1f).setDuration(120L).start()
+                        }
+                    }
                 }
+                val badgeLabel = when {
+                    ext.js.isNotBlank() && ext.css.isNotBlank() -> "JS"
+                    ext.css.isNotBlank() -> "CSS"
+                    else -> "★"
+                }
+                row.addView(TextView(this).apply {
+                    text = badgeLabel
+                    textSize = 11f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (ext.enabled) onAccent else textSecondary)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 10f * density
+                        setColor(if (ext.enabled) accent else Color.argb(40, 255, 255, 255))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(14) }
+                })
                 val textCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                         marginEnd = dp(12)
                     }
                 }
-                textCol.addView(TextView(this).apply {
-                    text = if (ext.builtIn) ext.name else "${ext.name} (Custom)"
-                    textSize = 13.5f
+                val titleRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                titleRow.addView(TextView(this).apply {
+                    text = ext.name
+                    textSize = 14f
                     setTextColor(textPrimary)
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                 })
+                titleRow.addView(TextView(this).apply {
+                    text = if (ext.builtIn) "v${ext.version}" else "Custom"
+                    textSize = 10f
+                    setTextColor(if (ext.builtIn) textSecondary else accent)
+                    setPadding(dp(7), dp(2), dp(7), dp(2))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 8f * density
+                        setColor(Color.argb(35, 255, 255, 255))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = dp(8) }
+                })
+                textCol.addView(titleRow)
                 textCol.addView(TextView(this).apply {
                     text = ext.description
                     textSize = 11.5f
@@ -3019,19 +3103,26 @@ class MainActivity : AppCompatActivity() {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setTextColor(textSecondary)
                     this.typeface = typeface
+                    setPadding(0, dp(2), 0, dp(3))
+                })
+                textCol.addView(TextView(this).apply {
+                    text = if (ext.builtIn) ext.matchPattern else "${ext.matchPattern} · Hold OK to remove"
+                    textSize = 10.5f
+                    setTextColor(Color.argb(175, Color.red(textSecondary), Color.green(textSecondary), Color.blue(textSecondary)))
+                    this.typeface = android.graphics.Typeface.MONOSPACE
                 })
                 row.addView(textCol)
                 row.addView(TextView(this).apply {
-                    text = if (ext.enabled) "On" else "Off"
-                    textSize = 11.5f
+                    text = if (ext.enabled) "ON" else "OFF"
+                    textSize = 11f
                     gravity = Gravity.CENTER
                     setTextColor(if (ext.enabled) onAccent else textSecondary)
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding(dp(14), dp(5), dp(14), dp(5))
+                    setPadding(dp(16), dp(6), dp(16), dp(6))
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 12f * density
-                        setColor(if (ext.enabled) accent else Color.argb(45, 255, 255, 255))
+                        cornerRadius = 999f * density
+                        setColor(if (ext.enabled) accent else Color.argb(35, 255, 255, 255))
                         if (!ext.enabled) setStroke(dp(1), borderColor)
                     }
                 })
@@ -3066,13 +3157,14 @@ class MainActivity : AppCompatActivity() {
             .setView(root)
             .create()
         dialog.setOnShowListener {
-            val maxW = dp(640)
+            val maxW = dp(680)
             dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             dialog.window?.setLayout(
                 minOf(maxW, (resources.displayMetrics.widthPixels * 0.90f).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             dialog.window?.let { attachFocusRing(it) }
+            animateToolOpen(root)
         }
         dialog.show()
     }
@@ -3459,13 +3551,54 @@ class MainActivity : AppCompatActivity() {
         handleBackAfterPopupCheck()
     }
 
+    private var exitFullscreenPromptShowing = false
+
+    private fun confirmExitFullscreen(onExit: () -> Unit) {
+        if (exitFullscreenPromptShowing || isFinishing || isDestroyed) return
+        exitFullscreenPromptShowing = true
+        val dialog = themedDialogBuilder()
+            .setTitle("Exit full screen?")
+            .setMessage("You'll stay on this page and keep your video position.")
+            .setPositiveButton("Exit") { _, _ -> onExit() }
+            .setNegativeButton("Stay", null)
+            .create()
+        dialog.setOnDismissListener { exitFullscreenPromptShowing = false }
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            dialog.window?.decorView?.let { animateToolOpen(it) }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        }
+        dialog.show()
+    }
+
     private fun handleBackAfterPopupCheck() {
-        // c. Exit full screen, staying on same page & video position
+        // c. Ask before exiting full screen, staying on same page & video position (never navigate back)
         if (customVideoView != null) {
-            activeCustomViewChromeClient?.onHideCustomView()
+            confirmExitFullscreen { activeCustomViewChromeClient?.onHideCustomView() }
             return
         }
+        val activeWv = currentVisibleWebView()
+        if (activeWv != null) {
+            activeWv.evaluateJavascript("Boolean(window.__sdtvFsTarget || document.fullscreenElement || document.webkitFullscreenElement)") { res ->
+                runOnUiThread {
+                    if (res == "true") {
+                        confirmExitFullscreen {
+                            activeWv.evaluateJavascript(
+                                "(function(){if(document.exitFullscreen){document.exitFullscreen();}if(window.__sdtvFsTarget){var e=window.__sdtvFsTarget,p=window.__sdtvFsPrev||{};e.style.position=p.position||'';e.style.top=p.top||'';e.style.left=p.left||'';e.style.width=p.width||'';e.style.height=p.height||'';e.style.zIndex=p.zIndex||'';e.style.background=p.background||'';e.style.objectFit=p.objectFit||'';window.__sdtvFsTarget=null;window.__sdtvFsPrev=null;}})();",
+                                null
+                            )
+                        }
+                    } else {
+                        handleBackToPreviousPage()
+                    }
+                }
+            }
+            return
+        }
+        handleBackToPreviousPage()
+    }
 
+    private fun handleBackToPreviousPage() {
         // d. Go to previous page (skipping redirect loops)
         val app = activeInstalledApp
         if (app != null) {

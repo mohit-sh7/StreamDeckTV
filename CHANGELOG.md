@@ -2,6 +2,17 @@
 
 All notable changes to **StreamDeckTV** are documented in this file.
 
+## [1.7.3] - 2026-12-31
+### Added
+- `"Exit full screen?"` confirmation dialog on Back when in native or CSS/DOM fullscreen (`Stay` focused by default; exiting fullscreen never navigates the page back).
+- Smooth spring-like entrance animations (`alpha` + `scale` + lift, reduced-motion aware) on all 3 `AppUpdater` screens, QR Phone Remote dialog, Extensions dialog, and fullscreen exit dialog.
+- Full **TV Shields** controls in the mobile Phone Remote (per-site toggle, Standard/Aggressive mode, Bypass once, Reset count, Open on TV) and instant `pointerdown` dispatch with non-overlapping D-pad ring hitboxes.
+
+### Fixed
+- Skipped `"Watch in full screen?"` prompt on YouTube, `NATIVE_DPAD` TV apps, and already-fullscreen videos.
+- Made unpierceable cross-origin video `<iframe>`s (e.g. `reanime.cz` → `flixcloud.cc`) focusable in `SPATIAL_DPAD`.
+- Redesigned Extensions dialog with active count subtitle, JS/CSS/★ badges, version/Custom pills, monospace match patterns, focus scaling, and crisp `ON`/`OFF` pills.
+
 ## [1.7.2] - 2026-12-30
 ### Added
 - Stricter `PROMPTABLE_VIDEO_JS` fullscreen prompt detector with 3-hit stability (`candidateKey` / `candidateHits`), keeping the existing detector for `FLAG_KEEP_SCREEN_ON`.
