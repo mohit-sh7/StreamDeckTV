@@ -36,6 +36,10 @@
 <tr>
 <td colspan="2" align="center"><img src="assets/design-picker.png" alt="Design picker" width="50%"><br><sub><b>Design picker</b></sub></td>
 </tr>
+<tr>
+<td width="50%" align="center"><img src="assets/phone-remote-cursor.png" alt="Phone remote in cursor mode" width="60%"><br><sub><b>Phone remote: Cursor</b></sub></td>
+<td width="50%" align="center"><img src="assets/phone-remote-dpad.png" alt="Phone remote in D-pad mode" width="60%"><br><sub><b>Phone remote: D-pad</b></sub></td>
+</tr>
 </table>
 
 ## Features
