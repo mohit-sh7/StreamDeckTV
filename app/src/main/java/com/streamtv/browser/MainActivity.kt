@@ -798,8 +798,11 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
-                    // Item 3: Ask "Watch in full screen?" once per playing video (ignore previews/ads)
+                    // Item 3: Ask "Watch in full screen?" once per playing video (skip YouTube / native TV sites & already-fullscreen)
+                    val curHost = wv.url?.let { Uri.parse(it).host }?.lowercase().orEmpty()
+                    val isYouTube = curHost == "youtube.com" || curHost.endsWith(".youtube.com") || curHost == "youtu.be"
                     if (playing && customVideoView == null && !fullscreenPromptShowing &&
+                        currentInputMode != SiteProfileManager.InputMode.NATIVE_DPAD && !isYouTube &&
                         binding.tabsHistoryOverlay.visibility != View.VISIBLE &&
                         binding.designPickerOverlay.visibility != View.VISIBLE &&
                         binding.readerOverlay.visibility != View.VISIBLE &&

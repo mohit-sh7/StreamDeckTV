@@ -229,6 +229,7 @@ object DoublePressFullscreenHelper {
 
     val PROMPTABLE_VIDEO_JS = """
         (function(){
+          if (document.fullscreenElement || document.webkitFullscreenElement || window.__sdtvFsTarget) return '';
           function onScreen(el){
             var w=el.ownerDocument.defaultView, r=el.getBoundingClientRect();
             for(var n=el;n&&n.nodeType===1;n=n.parentElement){
@@ -257,6 +258,9 @@ object DoublePressFullscreenHelper {
               if(v.muted||v.volume===0||v.loop) continue;
               if(v.duration<30) continue;
               if(r.width<480||r.height<270) continue;
+              // Skip if video already fills the viewport (already in fullscreen)
+              var win=doc.defaultView||window;
+              if(r.width>=win.innerWidth*0.88&&r.height>=win.innerHeight*0.85) return '';
               if(onScreen(v)) return v.currentSrc||'video';
             }
             var f=doc.querySelectorAll('iframe');
